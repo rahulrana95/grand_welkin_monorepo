@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WormAuditChain, evaluateReleaseGates, BreakGlassService } from './admin/eval_gates.mjs';
+import { AuthService, SLIDING_SESSION_MS } from './auth/service.mjs';
 import { createAppServer } from './server.mjs';
 
 test('WormAuditChain: SHA-256 hash chain verifies clean log and detects tampering', () => {
@@ -120,4 +121,26 @@ test('Concurrent Multi-Tenant Load Stress: 20 parallel tenants x 3 ops with 0 le
   } finally {
     server.close();
   }
+});
+
+test('AuthService: 40-day sliding session extends on active refresh and expires after 40d inactivity', () => {
+  const auth = new AuthService();
+  const user = auth.getOrCreateUser('sliding@example.com', 'google', true);
+  const t0 = Date.UTC(2026, 0, 1, 0, 0, 0);
+  const s0 = auth.issueSession(user, t0);
+  assert.equal(s0.slidingTtlDays, 40);
+
+  // Return on Day 39 -> succeeds and slides expiry forward another 40 days (to Day 79)
+  const day39 = t0 + 39 * 24 * 60 * 60 * 1000;
+  const s1 = auth.rotateRefreshToken(s0.refreshToken, day39);
+  assert.equal(new Date(s1.sessionExpiresAt).getTime(), day39 + SLIDING_SESSION_MS);
+
+  // Return on Day 78 (39 days after last refresh) -> still valid!
+  const day78 = day39 + 39 * 24 * 60 * 60 * 1000;
+  const s2 = auth.rotateRefreshToken(s1.refreshToken, day78);
+  assert.ok(s2.accessToken);
+
+  // Inactive for 41 days after Day 78 -> expired and rejected
+  const day119 = day78 + 41 * 24 * 60 * 60 * 1000;
+  assert.throws(() => auth.rotateRefreshToken(s2.refreshToken, day119), /REFRESH_TOKEN_EXPIRED/);
 });

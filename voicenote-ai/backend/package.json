@@ -5,6 +5,7 @@
   "type": "module",
   "description": "VoiceNote AI Backend (Fastify + ConnectRPC/gRPC + Postgres FORCE RLS + BullMQ + AI/MCP + R2)",
   "scripts": {
+    "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
     "test": "node --test src/**/*.test.mjs"
   }

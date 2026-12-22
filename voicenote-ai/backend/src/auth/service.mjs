@@ -16,12 +16,15 @@ function sha256Hex(str) {
   return crypto.createHash('sha256').update(str).digest('hex');
 }
 
+export const SLIDING_SESSION_DAYS = 40;
+export const SLIDING_SESSION_MS = SLIDING_SESSION_DAYS * 24 * 60 * 60 * 1000;
+
 export class AuthService {
   constructor({ signingSecret = crypto.randomBytes(32).toString('hex') } = {}) {
     this.signingSecret = signingSecret;
     this.usersByEmail = new Map();
     this.magicTokens = new Map(); // sha256(token) -> { email, expiresAt, used }
-    this.refreshFamilies = new Map(); // familyId -> { userId, currentHash, revoked }
+    this.refreshFamilies = new Map(); // familyId -> { userId, user, currentHash, revoked, expiresAt }
     this.revokedBefore = new Map(); // userId -> epochMs
     this.revokedJti = new Set();
     this.realtimeTickets = new Map(); // sha256(ticket) -> { userId, expiresAt, used }
@@ -92,17 +95,25 @@ export class AuthService {
     return { user, is_first_time: !user.onboarding_completed, ...this.issueSession(user) };
   }
 
-  issueSession(user) {
+  issueSession(user, nowMs = Date.now()) {
     const familyId = crypto.randomUUID();
     const refreshToken = `${familyId}.${b64url(crypto.randomBytes(32))}`;
+    const expiresAt = nowMs + SLIDING_SESSION_MS;
     this.refreshFamilies.set(familyId, {
       userId: user.id,
       user,
       currentHash: sha256Hex(refreshToken),
       revoked: false,
+      expiresAt,
     });
     const accessToken = this.signAccessToken(user);
-    return { accessToken, refreshToken, familyId };
+    return {
+      accessToken,
+      refreshToken,
+      familyId,
+      sessionExpiresAt: new Date(expiresAt).toISOString(),
+      slidingTtlDays: SLIDING_SESSION_DAYS,
+    };
   }
 
   signAccessToken(user, ttlSeconds = 900) {
@@ -149,11 +160,15 @@ export class AuthService {
     return claims;
   }
 
-  rotateRefreshToken(refreshToken) {
+  rotateRefreshToken(refreshToken, nowMs = Date.now()) {
     const [familyId] = (refreshToken || '').split('.');
     const fam = this.refreshFamilies.get(familyId);
     if (!fam || fam.revoked) {
       throw new Error('REFRESH_TOKEN_REVOKED');
+    }
+    if (nowMs > fam.expiresAt) {
+      fam.revoked = true;
+      throw new Error('REFRESH_TOKEN_EXPIRED');
     }
     const presentedHash = sha256Hex(refreshToken);
     if (presentedHash !== fam.currentHash) {
@@ -164,9 +179,12 @@ export class AuthService {
     }
     const nextRefresh = `${familyId}.${b64url(crypto.randomBytes(32))}`;
     fam.currentHash = sha256Hex(nextRefresh);
+    fam.expiresAt = nowMs + SLIDING_SESSION_MS; // Slide expiry forward another 40 days
     return {
       accessToken: this.signAccessToken(fam.user),
       refreshToken: nextRefresh,
+      sessionExpiresAt: new Date(fam.expiresAt).toISOString(),
+      slidingTtlDays: SLIDING_SESSION_DAYS,
     };
   }
 

@@ -72,15 +72,17 @@ export function createAppServer({
 
   const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin;
-    const corsHeaders =
-      origin && ALLOWED_ORIGINS.has(origin)
-        ? {
-            'access-control-allow-origin': origin,
-            'access-control-allow-credentials': 'true',
-            'access-control-allow-headers': 'content-type, authorization',
-            'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-          }
-        : {};
+    const isAllowedOrigin =
+      Boolean(origin) &&
+      (ALLOWED_ORIGINS.has(origin) || /^https:\/\/[a-z0-9.-]+\.(run\.app|cloud\.run)$/.test(origin));
+    const corsHeaders = isAllowedOrigin
+      ? {
+          'access-control-allow-origin': origin,
+          'access-control-allow-credentials': 'true',
+          'access-control-allow-headers': 'content-type, authorization',
+          'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+        }
+      : {};
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, corsHeaders);
@@ -138,10 +140,12 @@ export function createAppServer({
             is_first_time: session.is_first_time,
             access_token: session.accessToken,
             refresh_token: session.refreshToken,
+            session_expires_at: session.sessionExpiresAt,
+            sliding_ttl_days: session.slidingTtlDays,
           },
           {
             ...corsHeaders,
-            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/`,
+            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
           }
         );
       }
@@ -184,10 +188,12 @@ export function createAppServer({
             is_first_time: session.is_first_time,
             access_token: session.accessToken,
             refresh_token: session.refreshToken,
+            session_expires_at: session.sessionExpiresAt,
+            sliding_ttl_days: session.slidingTtlDays,
           },
           {
             ...corsHeaders,
-            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/`,
+            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
           }
         );
       }
@@ -206,7 +212,20 @@ export function createAppServer({
       if (req.method === 'POST' && url.pathname === '/v1/auth/refresh') {
         const body = await readJson(req);
         const rotated = auth.rotateRefreshToken(body.refresh_token);
-        return sendJson(res, 200, rotated, corsHeaders);
+        return sendJson(
+          res,
+          200,
+          {
+            access_token: rotated.accessToken,
+            refresh_token: rotated.refreshToken,
+            session_expires_at: rotated.sessionExpiresAt,
+            sliding_ttl_days: rotated.slidingTtlDays,
+          },
+          {
+            ...corsHeaders,
+            'set-cookie': `vn_session=${encodeURIComponent(rotated.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
+          }
+        );
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/auth/logout') {
@@ -674,8 +693,9 @@ export function createAppServer({
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT || 4100);
+  const host = process.env.HOST || '0.0.0.0';
   const { server } = createAppServer();
-  server.listen(port, '127.0.0.1', () => {
-    process.stdout.write(`VoiceNote AI Backend listening on http://127.0.0.1:${port}\n`);
+  server.listen(port, host, () => {
+    process.stdout.write(`VoiceNote AI Backend listening on http://${host}:${port}\n`);
   });
 }

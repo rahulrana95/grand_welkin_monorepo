@@ -1,0 +1,45 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated VoiceNote AI user profile and first-time onboarding state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID (immutable)" },
+        "email": { "type": "string", "format": "email", "description": "User email from Google Sign-In" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether 3-step onboarding is complete" },
+        "useCase": { "type": "string", "description": "Primary use case (meeting, lecture, whatsapp, dictation)" },
+        "locale": { "type": "string", "description": "Preferred UI locale (en, hi, ar)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "onboardingCompleted", "createdAt"]
+    },
+    "VoiceNote": {
+      "title": "VoiceNote",
+      "description": "User-owned voice note with transcript, live scratchpad bullets, and AI metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID (immutable)" },
+        "title": { "type": "string", "description": "Note title (max 200 chars)" },
+        "sourceType": { "type": "string", "description": "record, upload, youtube_link, web_article, whatsapp_share" },
+        "language": { "type": "string", "description": "en, hi, hinglish, ar" },
+        "durationSeconds": { "type": "number", "description": "Audio duration in seconds" },
+        "scratchpad": { "type": "string", "description": "User live scratchpad bullets (max 4000 chars)" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "sourceType", "language", "durationSeconds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and onboarding status; strictly owner-only."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/VoiceNote" },
+      "description": "User's private voice notes and scratchpads; strictly owner-only."
+    }
+  }
+}

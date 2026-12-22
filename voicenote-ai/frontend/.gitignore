@@ -1,0 +1,4 @@
+.next/
+node_modules/
+firebase-applet-config.json
+.env.local

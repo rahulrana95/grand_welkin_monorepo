@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
-    "start": "next start -p 3100 -H 127.0.0.1",
+    "start": "next start -p ${PORT:-8080} -H 0.0.0.0",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "@mantine/hooks": "^7.17.8",
     "@tanstack/react-query": "^5.76.1",
     "@voicenote/design-tokens": "workspace:*",
+    "firebase": "^13.5.1",
     "lucide-react": "^0.511.0",
     "next": "^15.5.0",
     "react": "^19.1.0",

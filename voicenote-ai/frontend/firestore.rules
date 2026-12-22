@@ -1,0 +1,91 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /users/{userId} (ID: Firebase Auth UID) -> fields: uid (string, required, immutable, == userId),
+//   email (string, required, valid email, <= 320), displayName (string, optional, <= 120),
+//   onboardingCompleted (bool, required), useCase (string, optional, enum), locale (string, optional, enum),
+//   createdAt (string, required, immutable, <= 64).
+// - Subcollection /users/{userId}/notes/{noteId} -> fields: id (string, required, immutable, == noteId),
+//   ownerId (string, required, immutable, == userId), title (string, required, 1..200),
+//   sourceType (string, required, enum), language (string, required, enum),
+//   durationSeconds (number, required, 0..86400), scratchpad (string, optional, <= 4000),
+//   createdAt (string, required, immutable, <= 64).
+//
+// Access Matrix:
+// - /users/{userId} -> get/delete: owner only; list: denied; create: owner (uid == userId); update: owner (uid & createdAt immutable).
+// - /users/{userId}/notes/{noteId} -> get/list/delete: owner only; create: owner (ownerId == userId, id == noteId); update: owner (id, ownerId, createdAt immutable).
+// - All other paths -> denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields(['uid', 'email', 'onboardingCompleted', 'createdAt'])
+        && hasOnlyAllowedFields(['uid', 'email', 'displayName', 'onboardingCompleted', 'useCase', 'locale', 'createdAt'])
+        && data.uid is string && data.uid == userId
+        && isValidEmail(data.email)
+        && data.onboardingCompleted is bool
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('useCase' in data) || (data.useCase in ['meeting', 'lecture', 'hinglish', 'whatsapp', 'dictation', 'dictate']))
+        && (!('locale' in data) || (data.locale in ['en', 'hi', 'ar']));
+    }
+
+    function isValidVoiceNote(data, userId, noteId) {
+      return hasRequiredFields(['id', 'ownerId', 'title', 'sourceType', 'language', 'durationSeconds', 'createdAt'])
+        && hasOnlyAllowedFields(['id', 'ownerId', 'title', 'sourceType', 'language', 'durationSeconds', 'scratchpad', 'createdAt'])
+        && data.id is string && data.id == noteId && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.sourceType in ['record', 'upload', 'youtube_link', 'web_article', 'whatsapp_share']
+        && data.language in ['en', 'hi', 'hinglish', 'ar']
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && (!('scratchpad' in data) || (data.scratchpad is string && data.scratchpad.size() <= 4000))
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt']);
+
+      match /notes/{noteId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidVoiceNote(request.resource.data, userId, noteId);
+        allow update: if isOwner(userId)
+          && isValidVoiceNote(request.resource.data, userId, noteId)
+          && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
