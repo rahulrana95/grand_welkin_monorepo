@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { useAppStore, type LocaleCode } from '@/store/useAppStore';
 import { Wave3AssistantPanel } from '@/components/Wave3AssistantPanel';
+import { Wave45BillingPrivacyMcp } from '@/components/Wave45BillingPrivacyMcp';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4100';
 
@@ -785,6 +786,13 @@ export default function HomePage() {
             {/* Column 3: Wave 3 AI Pipeline, Hybrid Search, Export & Revocable Share */}
             <Wave3AssistantPanel token={store.token} noteId={notes[0]?.id || 'note-1'} />
           </SimpleGrid>
+        )}
+        {store.token && !store.needsOnboarding && (
+          <Wave45BillingPrivacyMcp
+            token={store.token}
+            locale={store.locale}
+            onSignOutAfterShred={() => store.clearAuth()}
+          />
         )}
       </AppShell.Main>
     </AppShell>
