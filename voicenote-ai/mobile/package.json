@@ -1,0 +1,30 @@
+{
+  "name": "@voicenote/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/App.tsx",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios --device",
+    "android": "expo run:android --device",
+    "build:ios:testflight": "eas build --platform ios --profile preview --auto-submit",
+    "build:android:apk": "eas build --platform android --profile preview",
+    "test": "node --test mobile.test.mjs"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.66.0",
+    "expo": "~52.0.0",
+    "expo-localization": "~16.0.0",
+    "expo-secure-store": "~14.0.0",
+    "expo-status-bar": "~2.0.0",
+    "lucide-react-native": "^0.475.0",
+    "react": "18.3.1",
+    "react-native": "0.76.6",
+    "tamagui": "^1.121.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "~18.3.12",
+    "typescript": "^5.7.2"
+  }
+}
