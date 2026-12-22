@@ -24,3 +24,14 @@ jobs:
           node-version: "22"
       - name: Run WCAG 2.2 AA/AAA contrast & adapter tests
         run: node --test voicenote-ai/packages/design-tokens/src/tokens.test.mjs
+
+  backend-security-contracts:
+    name: Backend RLS, Auth, Quota & ConnectRPC Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Wave 1 backend security & contract suite
+        run: node --test voicenote-ai/backend/src/wave1.test.mjs

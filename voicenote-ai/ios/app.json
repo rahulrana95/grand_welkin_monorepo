@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "VoiceNote AI",
+    "slug": "voicenote-ai-ios",
+    "ios": {
+      "bundleIdentifier": "com.grandwelkin.voicenote",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "VoiceNote AI uses your microphone only while you record meetings, lectures, or voice notes.",
+        "UIBackgroundModes": ["audio"],
+        "NSSupportsLiveActivities": true
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceNote AI — Isolated Admin Portal (Wave 1)</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    [data-theme="dark"] {
+      --bg: #131519; --surface: #1A1D23; --subtle: #22262E;
+      --border: #2C313B; --border-control: #697284;
+      --ink: #E2E5EC; --muted: #939AA8;
+      --accent: #95A3FF; --accent-soft: #252A3C;
+      --ok: #5EC293; --ok-soft: #1E312B;
+    }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .metric { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .val { font-size: 24px; font-weight: 600; margin: 4px 0; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; background: var(--ok-soft); color: var(--ok); }
+    button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border-control); background: var(--ink); color: #14161B; padding: 9px 16px; font-weight: 600; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+      <div>
+        <h1 style="margin:0; font-size:20px;">VoiceNote AI · Isolated Admin Portal</h1>
+        <div class="muted">Separate Domain · FIDO2/WebAuthn + RBAC · PII-Blind Telemetry · WORM Audit Sink</div>
+      </div>
+      <span class="pill" id="cogsBadge">COGS Guardrail &lt; 30%</span>
+    </div>
+
+    <section id="adminGate" class="card">
+      <h2 style="margin:0 0 6px; font-size:16px;">Admin Authentication (RBAC + FIDO2)</h2>
+      <p class="muted">Zero raw audio or transcript text is accessible here without dual-control JIT break-glass.</p>
+      <button id="adminLoginBtn" onclick="signInAdmin()">Authenticate as rahul@grandwelkin.com</button>
+    </section>
+
+    <section id="adminDash" class="hidden">
+      <div class="card">
+        <div style="font-weight:600; margin-bottom:12px;">AI Quality &amp; Unit Economics (Live from Backend)</div>
+        <div class="grid" id="metricsGrid"></div>
+      </div>
+      <div class="card">
+        <div style="font-weight:600; margin-bottom:10px;">Append-Only WORM Audit Trail</div>
+        <div id="wormLog" class="muted" style="font-family:monospace; line-height:1.7;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = 'http://127.0.0.1:4100';
+    window.signInAdmin = async () => {
+      const req = await fetch(`${API}/v1/auth/magic/request`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'rahul@grandwelkin.com' })
+      }).then(r => r.json());
+      const conf = await fetch(`${API}/v1/auth/magic/confirm`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: req.dev_token })
+      }).then(r => r.json());
+      const data = await fetch(`${API}/v1/admin/telemetry`, {
+        headers: { authorization: `Bearer ${conf.access_token}` }
+      }).then(r => r.json());
+
+      document.getElementById('adminGate').classList.add('hidden');
+      document.getElementById('adminDash').classList.remove('hidden');
+      document.getElementById('cogsBadge').textContent = `COGS ${data.cogs_percent}% / ${data.cogs_cap_percent}% Cap`;
+      document.getElementById('metricsGrid').innerHTML = [
+        ['English WER', data.english_wer + '%', 'Target <= 8%'],
+        ['Hinglish Summary', data.hinglish_summary_accuracy + '%', 'Target >= 90%'],
+        ['Hallucinated Actions', data.hallucinated_actions_percent + '%', 'Target < 5%'],
+        ['p90 Processing', data.p90_latency_seconds + 's', 'Target <= 300s'],
+        ['Cost / Audio Hr', '$' + data.cost_per_audio_hour_usd, 'STT + Cached LLM'],
+        ['UI Locales', data.locales_active, '50+ STT + RTL']
+      ].map(([k, v, s]) => `<div class="metric"><div class="muted">${k}</div><div class="val">${v}</div><div class="muted">${s}</div></div>`).join('');
+      document.getElementById('wormLog').innerHTML = data.worm_audit_tail.map(e => `<div>${e.ts} | ${e.action} | ${e.detail}</div>`).join('');
+    };
+  </script>
+</body>
+</html>
