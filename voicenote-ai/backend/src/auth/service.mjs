@@ -41,10 +41,33 @@ export class AuthService {
         plan: 'free',
         locale: 'en',
         role: norm.endsWith('@grandwelkin.com') ? 'admin' : 'user',
+        onboarding_completed: false,
+        default_use_case: 'meeting',
       };
       this.usersByEmail.set(norm, user);
     }
     return user;
+  }
+
+  loginWithGoogle({ email, emailVerified }) {
+    const user = this.getOrCreateUser(email, 'google', Boolean(emailVerified));
+    return {
+      user,
+      is_first_time: !user.onboarding_completed,
+      ...this.issueSession(user),
+    };
+  }
+
+  completeOnboarding(userId, { useCase = 'meeting', consentAcknowledged = true } = {}) {
+    if (!consentAcknowledged) throw new Error('CONSENT_REQUIRED');
+    for (const user of this.usersByEmail.values()) {
+      if (user.id === userId) {
+        user.onboarding_completed = true;
+        user.default_use_case = useCase;
+        return user;
+      }
+    }
+    throw new Error('USER_NOT_FOUND');
   }
 
   requestMagicLink(email) {
@@ -66,7 +89,7 @@ export class AuthService {
     }
     rec.used = true;
     const user = this.getOrCreateUser(rec.email, 'magic_link', true);
-    return { user, ...this.issueSession(user) };
+    return { user, is_first_time: !user.onboarding_completed, ...this.issueSession(user) };
   }
 
   issueSession(user) {
