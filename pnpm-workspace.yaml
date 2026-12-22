@@ -1,3 +1,6 @@
 packages:
   - "libs/**"
   - "apps/**"
+  - "voicenote-ai/*"
+  - "voicenote-ai/packages/*"
+

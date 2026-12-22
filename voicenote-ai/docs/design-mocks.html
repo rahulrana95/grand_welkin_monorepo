@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceNote AI — Complete Mantine &amp; Tamagui Design Mocks</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Scoped Mantine + Tamagui Shared Semantic Tokens */
+    .vn-theme-light {
+      --vn-bg: #F8F8FA;
+      --vn-surface: #FFFFFF;
+      --vn-subtle: #F1F2F6;
+      --vn-border: #E4E6ED;
+      --vn-ink: #17191F;
+      --vn-muted: #616877;
+      --vn-accent: #4C5FD5;
+      --vn-accent-soft: #EEF0FC;
+      --vn-accent-fg: #FFFFFF;
+      --vn-cta: #181A20;
+      --vn-cta-fg: #FFFFFF;
+      --vn-record: #D94848;
+      --vn-record-soft: #FDF0F0;
+      --vn-ok: #268459;
+      --vn-ok-soft: #EBF7F1;
+      --vn-warn: #B86E18;
+      --vn-warn-soft: #FDF5E8;
+      --vn-shadow: 0 22px 50px -16px rgba(17, 20, 28, 0.12), 0 4px 14px -4px rgba(17, 20, 28, 0.05);
+    }
+
+    /* Subtle, eye-friendly warm-charcoal dark mode */
+    .vn-theme-dark {
+      --vn-bg: #131519;
+      --vn-surface: #1A1D23;
+      --vn-subtle: #22262E;
+      --vn-border: #2C313B;
+      --vn-ink: #E2E5EC;
+      --vn-muted: #939AA8;
+      --vn-accent: #7F8FFF;
+      --vn-accent-soft: rgba(127, 143, 255, 0.14);
+      --vn-accent-fg: #111318;
+      --vn-cta: #E2E5EC;
+      --vn-cta-fg: #14161B;
+      --vn-record: #E36B6B;
+      --vn-record-soft: rgba(227, 107, 107, 0.14);
+      --vn-ok: #5EC293;
+      --vn-ok-soft: rgba(94, 194, 147, 0.13);
+      --vn-warn: #E0A458;
+      --vn-warn-soft: rgba(224, 164, 88, 0.14);
+      --vn-shadow: 0 26px 60px -16px rgba(0, 0, 0, 0.55), 0 4px 16px -4px rgba(0, 0, 0, 0.35);
+    }
+
+    .vn-app { background-color: var(--vn-bg); color: var(--vn-ink); transition: background-color 0.25s ease, color 0.25s ease; }
+    .vn-surface { background-color: var(--vn-surface); border-color: var(--vn-border); }
+    .vn-subtle { background-color: var(--vn-subtle); border-color: var(--vn-border); }
+    .vn-bg { background-color: var(--vn-bg); border-color: var(--vn-border); }
+    .vn-border { border-color: var(--vn-border); }
+    .vn-muted { color: var(--vn-muted); }
+    .vn-accent-text { color: var(--vn-accent); }
+    .vn-accent-pill { background-color: var(--vn-accent-soft); color: var(--vn-accent); }
+    .vn-ok-pill { background-color: var(--vn-ok-soft); color: var(--vn-ok); }
+    .vn-warn-pill { background-color: var(--vn-warn-soft); color: var(--vn-warn); }
+    .vn-record-pill { background-color: var(--vn-record-soft); color: var(--vn-record); }
+    .vn-cta { background-color: var(--vn-cta); color: var(--vn-cta-fg); }
+
+    .device-shell {
+      width: 332px;
+      min-width: 306px;
+      border-radius: 40px;
+      box-shadow: var(--vn-shadow);
+      background-color: var(--vn-surface);
+      border: 1px solid var(--vn-border);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .device-shell:hover { transform: translateY(-2px); }
+
+    .web-shell {
+      border-radius: 16px;
+      box-shadow: var(--vn-shadow);
+      background-color: var(--vn-surface);
+      border: 1px solid var(--vn-border);
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-stage { animation: fadeSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes sheetRise {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-sheet { animation: sheetRise 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes gentleWave {
+      0%, 100% { transform: scaleY(0.25); opacity: 0.45; }
+      50% { transform: scaleY(1); opacity: 0.95; }
+    }
+    .wave-bar { transform-origin: center; animation: gentleWave 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+    @keyframes recPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(227, 107, 107, 0.45); }
+      60% { box-shadow: 0 0 0 8px rgba(227, 107, 107, 0); }
+    }
+    .rec-pulse { animation: recPulse 2s ease-out infinite; }
+
+    @keyframes shimmerBar {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(220%); }
+    }
+    .shimmer-track { position: relative; overflow: hidden; }
+    .shimmer-track::after {
+      content: ''; position: absolute; inset: 0; width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+      animation: shimmerBar 1.8s ease-in-out infinite;
+    }
+
+    @keyframes eqBar {
+      0%, 100% { height: 4px; }
+      50% { height: 12px; }
+    }
+    .eq-1 { animation: eqBar 0.7s ease-in-out infinite; }
+    .eq-2 { animation: eqBar 0.7s ease-in-out 0.2s infinite; }
+    .eq-3 { animation: eqBar 0.7s ease-in-out 0.4s infinite; }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .ui-switch {
+      width: 38px; height: 22px; border-radius: 999px; position: relative;
+      transition: background-color 0.18s ease; flex-shrink: 0; cursor: pointer;
+    }
+    .ui-switch-thumb {
+      width: 16px; height: 16px; border-radius: 999px; position: absolute; top: 3px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="m-0 p-0 antialiased">
+  <div id="rootApp" class="vn-app vn-theme-dark min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 vn-surface border-b vn-border">
+      <div class="max-w-7xl mx-auto px-5 sm:px-8 pt-4 pb-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg vn-cta flex items-center justify-center shrink-0">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h1 class="text-sm font-semibold tracking-tight truncate">VoiceNote AI</h1>
+                <span class="px-2 py-0.5 rounded-md text-xs font-medium vn-subtle border vn-border vn-muted">Mantine + Tamagui</span>
+                <span class="hidden md:inline-flex px-2 py-0.5 rounded-md text-xs font-medium vn-ok-pill">PRD + Benchmark + Global i18n</span>
+              </div>
+              <p class="text-xs vn-muted truncate">6 Journeys · Quick Dictate · Live Scratchpad · Dynamic Island · Web/PDF · MCP · 12+ Locales</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Worldwide Locale Switcher (with live RTL for Arabic) -->
+            <div class="flex p-0.5 rounded-xl vn-subtle border vn-border text-xs" title="Preview Worldwide Locales & PPP Pricing">
+              <button onclick="setLocale('en')" id="loc-en" class="px-2 py-1 rounded-lg font-medium">EN</button>
+              <button onclick="setLocale('hi')" id="loc-hi" class="px-2 py-1 rounded-lg font-medium">HI</button>
+              <button onclick="setLocale('es')" id="loc-es" class="px-2 py-1 rounded-lg font-medium">ES</button>
+              <button onclick="setLocale('de')" id="loc-de" class="px-2 py-1 rounded-lg font-medium">DE</button>
+              <button onclick="setLocale('ja')" id="loc-ja" class="px-2 py-1 rounded-lg font-medium">JA</button>
+              <button onclick="setLocale('ar')" id="loc-ar" class="px-2 py-1 rounded-lg font-medium">AR·RTL</button>
+            </div>
+
+            <!-- Theme Segmented Control -->
+            <div class="flex p-0.5 rounded-xl vn-subtle border vn-border text-xs">
+              <button id="btnLight" onclick="setTheme('light')" class="px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+                <span>Light</span>
+              </button>
+              <button id="btnDark" onclick="setTheme('dark')" class="px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                <span>Dark</span>
+              </button>
+            </div>
+
+            <button id="prevBtn" class="px-2.5 py-1.5 rounded-lg text-xs font-medium vn-surface border vn-border hover:opacity-80 transition disabled:opacity-35">Prev</button>
+            <button id="nextBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium vn-cta hover:opacity-90 transition disabled:opacity-35">Next</button>
+          </div>
+        </div>
+
+        <nav id="journeyNav" class="mt-3.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" aria-label="User Journeys"></nav>
+      </div>
+    </header>
+
+    <main id="mainDirContainer" class="flex-1 max-w-7xl w-full mx-auto px-5 sm:px-8 py-7 space-y-7">
+      <section id="journeyHeader" class="flex flex-col md:flex-row md:items-end justify-between gap-4"></section>
+      <section id="stage" class="animate-stage"></section>
+      <section id="tokenStrip" class="vn-surface border vn-border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs"></section>
+    </main>
+  </div>
+
+  <script>
+    // Worldwide Locale & PPP Pricing Dictionary (6 live demo locales out of 12+ supported)
+    const locales = {
+      en: { dir: 'ltr', label: 'English (US/UK)', notes: 'Notes', search: 'Search transcripts or meaning', record: 'Record', dictate: 'Quick Dictate', heroTitle: 'Voice notes you can actually trust.', startTrial: 'Start 7-day free trial', moPrice: '$9.99/mo', yrPrice: '$49.99/yr', freePrice: '$0', regionNote: 'US & Global Tier' },
+      hi: { dir: 'ltr', label: 'हिन्दी / Hinglish (India)', notes: 'नोट्स', search: 'ट्रांसक्रिप्ट या अर्थ खोजें', record: 'रिकॉर्ड', dictate: 'क्विक डिक्टेट', heroTitle: 'वॉइस नोट्स जिन पर आप भरोसा कर सकें।', startTrial: '7-दिन फ्री ट्रायल शुरू करें', moPrice: '₹299/माह', yrPrice: '₹1,499/वर्ष', freePrice: '₹0', regionNote: 'India PPP Pricing' },
+      es: { dir: 'ltr', label: 'Español (ES/MX)', notes: 'Notas', search: 'Buscar transcripciones o ideas', record: 'Grabar', dictate: 'Dictado rápido', heroTitle: 'Notas de voz en las que puedes confiar.', startTrial: 'Probar 7 días gratis', moPrice: '€8.99/mes', yrPrice: '€44.99/año', freePrice: '€0', regionNote: 'ES/MX Cross-ASO' },
+      de: { dir: 'ltr', label: 'Deutsch (DACH · GDPR)', notes: 'Notizen', search: 'Transkripte & Inhalte durchsuchen', record: 'Aufnehmen', dictate: 'Schnelldiktat', heroTitle: 'Sprachnotizen, denen Sie vertrauen.', startTrial: '7 Tage kostenlos testen', moPrice: '€9.99/Mo.', yrPrice: '€49.99/Jahr', freePrice: '€0', regionNote: 'EU GDPR Region' },
+      ja: { dir: 'ltr', label: '日本語 (Japan)', notes: 'ノート', search: '文字起こし・意味で検索', record: '録音', dictate: 'クイック音声入力', heroTitle: '信頼できるAI音声ノート。', startTrial: '7日間無料で試す', moPrice: '¥1,400/月', yrPrice: '¥6,800/年', freePrice: '¥0', regionNote: 'Japan Tier' },
+      ar: { dir: 'rtl', label: 'العربية (RTL)', notes: 'الملاحظات', search: 'ابحث في النصوص أو المعنى', record: 'تسجيل', dictate: 'إملاء سريع', heroTitle: 'ملاحظات صوتية يمكنك الوثوق بها.', startTrial: 'ابدأ تجربة مجانية 7 أيام', moPrice: 'SAR 29/شهر', yrPrice: 'SAR 149/سنة', freePrice: 'SAR 0', regionNote: 'MENA RTL Layout' }
+    };
+
+    const ic = {
+      mic: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`,
+      search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+      play: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>`,
+      pause: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+      stop: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>`,
+      flag: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>`,
+      check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      checkCircle: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+      help: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
+      sparkles: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>`,
+      upload: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>`,
+      link: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+      share: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>`,
+      shield: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>`,
+      globe: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+      chevLeft: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
+      chevRight: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+      sliders: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="14" y2="14"/><line x1="4" x2="20" y1="7" y2="7"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="14" r="2"/><circle cx="11" cy="21" r="2"/></svg>`,
+      arrowUp: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`,
+      thumbsUp: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`,
+      thumbsDown: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>`,
+      copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+      trash: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+      bell: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+      fileText: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
+      cloud: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
+      briefcase: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`,
+      book: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+      creditCard: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>`,
+      watch: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><polyline points="12 10 12 12 13 13"/><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05"/><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05"/></svg>`,
+      alert: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>`,
+      terminal: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>`,
+      pen: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+      whatsapp: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#25D366" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>`,
+      youtube: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#E35D5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z" fill="#E35D5B"/></svg>`
+    };
+
+    function avatarSvg(name) {
+      const palettes = {
+        Priya: { bg: '#3B4268', skin: '#E5B293', hair: '#1E1B24', shirt: '#7F8FFF' },
+        Rahul: { bg: '#2C4642', skin: '#D9A07E', hair: '#1B1D22', shirt: '#5EC293' },
+        Shubham: { bg: '#4E3B4A', skin: '#E2AC8C', hair: '#221C24', shirt: '#E0A458' }
+      };
+      const p = palettes[name] || palettes.Priya;
+      return `<svg width="24" height="24" viewBox="0 0 32 32" class="rounded-full shrink-0"><rect width="32" height="32" rx="16" fill="${p.bg}"/><path d="M6 32c1-6 5-9 10-9s9 3 10 9" fill="${p.shirt}"/><circle cx="16" cy="14" r="6" fill="${p.skin}"/><path d="M10 13c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5c-1-2-3-3-6-3s-5 1-6 3Z" fill="${p.hair}"/></svg>`;
+    }
+
+    function heroIllustration() {
+      return `
+        <svg viewBox="0 0 280 86" class="w-full h-20 rounded-xl vn-bg border vn-border" fill="none">
+          <defs><linearGradient id="vnGrad" x1="0" y1="0" x2="280" y2="86" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#7F8FFF" stop-opacity="0.22"/><stop offset="100%" stop-color="#5EC293" stop-opacity="0.06"/></linearGradient></defs>
+          <rect width="280" height="86" rx="12" fill="url(#vnGrad)"/>
+          <path d="M16 48 C40 48, 46 22, 66 22 C86 22, 92 66, 114 66 C136 66, 142 16, 164 16 C186 16, 192 58, 214 58 C232 58, 240 38, 264 38" stroke="#7F8FFF" stroke-width="2" stroke-linecap="round"/>
+          <path d="M16 48 C46 48, 56 32, 78 32 C100 32, 108 58, 132 58 C156 58, 162 28, 186 28 C210 28, 218 50, 264 50" stroke="#5EC293" stroke-width="1.4" stroke-opacity="0.55" stroke-linecap="round"/>
+          <circle cx="66" cy="22" r="3.5" fill="#7F8FFF"/><circle cx="164" cy="16" r="4" fill="#E36B6B"/><circle cx="214" cy="58" r="3.5" fill="#5EC293"/>
+          <rect x="176" y="8" width="60" height="17" rx="5" fill="#1A1D23" fill-opacity="0.9"/>
+          <text x="183" y="19" fill="#E2E5EC" font-size="8.5" font-family="monospace">04:12 Cited</text>
+        </svg>
+      `;
+    }
+
+    function youtubeThumb() {
+      return `<svg viewBox="0 0 120 68" class="w-20 h-12 rounded-lg shrink-0 border vn-border" fill="none"><rect width="120" height="68" fill="#1F2430"/><circle cx="96" cy="16" r="24" fill="#7F8FFF" fill-opacity="0.18"/><rect x="46" y="22" width="28" height="20" rx="6" fill="#E35D5B"/><polygon points="57,27 66,32 57,37" fill="#FFFFFF"/><rect x="82" y="50" width="32" height="12" rx="3" fill="#111318" fill-opacity="0.85"/><text x="87" y="59" fill="#E2E5EC" font-size="8" font-family="monospace">48:15</text></svg>`;
+    }
+
+    function eqAnim() {
+      return `<span class="inline-flex items-end gap-[2px] h-3"><span class="w-[2px] rounded-full eq-1" style="background-color:var(--vn-accent)"></span><span class="w-[2px] rounded-full eq-2" style="background-color:var(--vn-accent)"></span><span class="w-[2px] rounded-full eq-3" style="background-color:var(--vn-accent)"></span></span>`;
+    }
+
+    const state = {
+      theme: 'dark',
+      locale: 'en',
+      journey: 0,
+      obStep: 0,
+      obUseCase: 'Meetings & client calls',
+      homeMode: 'record', // 'record' | 'dictate'
+      paused: false,
+      silenceAlert: false,
+      recSeconds: 42 * 60 + 18,
+      marks: [
+        { time: '12:04', kind: 'Key', note: 'Keep AI + STT COGS below 30%' },
+        { time: '28:41', kind: 'Jot', note: 'Ask Shubham about Watch background mode' }
+      ],
+      transcriptIdx: 0,
+      translated: false,
+      sheet: 'rename',
+      askScope: 'all',
+      askSample: 0,
+      importMode: 'link', // 'link' | 'webpdf'
+      shareAudio: true,
+      shareRevoked: false,
+      webView: 'editor',
+      webAsideTab: 'summary',
+      webRecording: false,
+      deleteAudio: true,
+      onDevice: false,
+      euRegion: true
+    };
+
+    const journeys = [
+      {
+        num: '01',
+        title: 'Onboarding, Capture, Dictate & Watchdog',
+        kit: 'Tamagui · Dynamic Island, Live Scratchpad, Watchdog',
+        subtitle: 'Bot-free privacy onboarding, Quick Dictate (filler-free copy), live Dynamic Island recording with Granola-style scratchpad & 0 dB silence watchdog, and resumable upload.'
+      },
+      {
+        num: '02',
+        title: 'Blended Summary, Hinglish & Transcript',
+        kit: 'Tamagui · Tabs, Avatars, Bottom Sheets',
+        subtitle: 'Summary enhanced with your live jotted bullets, Hinglish-to-English toggle, speaker avatars with live equalizer playback, and contextual bottom sheets.'
+      },
+      {
+        num: '03',
+        title: 'Ask My Notes, Actions & Hybrid Search',
+        kit: 'Tamagui · Grounded RAG, Verified Actions',
+        subtitle: 'Library-wide Q&A with clickable audio citations, strict "Not found" abstention, quote-verified action items, and sub-500ms hybrid search.'
+      },
+      {
+        num: '04',
+        title: 'WhatsApp Share, Web/PDF Import & MCP',
+        kit: 'Tamagui · Share Extension, Web/PDF, MCP',
+        subtitle: 'Two-tap WhatsApp voice note import, unified YouTube/Podcast + Web Article/PDF import, revocable share links, and MCP connector.'
+      },
+      {
+        num: '05',
+        title: 'Web Studio, Free SEO Tools & Stripe/MCP',
+        kit: 'Mantine · AppShell, Spotlight ⌘K, SEO Tools, Stripe',
+        subtitle: 'Editorial landing with free programmatic SEO tools & PPP pricing, interactive 3-pane Mantine Web Studio, public share viewer, and Stripe + MCP portal.'
+      },
+      {
+        num: '06',
+        title: 'PPP Paywall, Live Activities & Growth Admin',
+        kit: 'Tamagui + Native iOS/Android + Mantine Admin',
+        subtitle: 'Localized PPP paywall with 2-day trial reminder, GDPR & Live Activity/Watch/Siri widgets, and internal AI Quality + COGS + ASO/UGC dashboard.'
+      }
+    ];
+
+    function fmtTime(totalSec) {
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function toggleSwitch(checked, onClickExpr) {
+      return `<button onclick="${onClickExpr}" role="switch" aria-checked="${checked}" class="ui-switch" style="background-color:${checked ? 'var(--vn-accent)' : 'var(--vn-border)'}"><span class="ui-switch-thumb" style="background-color:#FFFFFF; transform:translateX(${checked ? '19px' : '3px'})"></span></button>`;
+    }
+
+    function phone(caption, detail, innerHtml, dynamicIslandHtml = null) {
+      return `
+        <div class="flex flex-col items-center gap-3.5">
+          <div class="device-shell overflow-hidden flex flex-col">
+            <div class="px-5 pt-3 pb-2 flex items-center justify-between text-xs">
+              <span class="font-semibold tabular">9:41</span>
+              ${dynamicIslandHtml || `<div class="w-20 h-4 rounded-full vn-subtle"></div>`}
+              <div class="flex items-center gap-1 vn-muted font-medium tabular">
+                <span>5G</span>
+                <span class="inline-block w-4 h-2 rounded-sm border border-current relative"><span class="absolute inset-0.5 right-1 bg-current rounded-[1px]"></span></span>
+              </div>
+            </div>
+            <div class="px-5 pt-2 pb-4 flex-1 flex flex-col min-h-[534px] text-xs">
+              ${innerHtml}
+            </div>
+            <div class="pb-2.5 pt-1 flex justify-center">
+              <div class="w-28 h-1 rounded-full opacity-25" style="background-color:var(--vn-ink)"></div>
+            </div>
+          </div>
+          <div class="text-center max-w-[320px] space-y-1">
+            <div class="text-xs font-semibold tracking-tight">${caption}</div>
+            <p class="text-xs vn-muted leading-relaxed">${detail}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderJ1() {
+      const L = locales[state.locale];
+      const useCases = [
+        { label: 'Meetings (No bots)', icon: ic.briefcase },
+        { label: 'Lectures & study', icon: ic.book },
+        { label: 'Hinglish / Multilingual', icon: ic.globe },
+        { label: 'Quick clean dictation', icon: ic.pen }
+      ];
+      const steps = [
+        {
+          kicker: 'Step 1 of 3', title: 'What do you capture most?', desc: 'Sets your default template. Change anytime.',
+          content: `
+            <div class="mt-2.5">${heroIllustration()}</div>
+            <div class="space-y-2 mt-3">
+              ${useCases.map(opt => `
+                <button onclick="setObUseCase('${opt.label}')" class="w-full text-left px-3.5 py-2.5 rounded-xl border transition flex items-center justify-between ${state.obUseCase === opt.label ? 'vn-subtle font-medium' : 'vn-bg vn-border hover:opacity-90'}" style="${state.obUseCase === opt.label ? 'border-color:var(--vn-accent)' : ''}">
+                  <span class="flex items-center gap-2.5"><span class="vn-accent-text">${opt.icon}</span><span>${opt.label}</span></span>
+                  <span class="w-4 h-4 rounded-full border flex items-center justify-center" style="${state.obUseCase === opt.label ? 'border-color:var(--vn-accent); background-color:var(--vn-accent); color:var(--vn-accent-fg)' : 'border-color:var(--vn-border)'}">${state.obUseCase === opt.label ? ic.check : ''}</span>
+                </button>
+              `).join('')}
+            </div>
+          `
+        },
+        {
+          kicker: 'Step 2 of 3', title: 'Bot-free & background safe', desc: 'No awkward bots joining your Zoom/Meet calls.',
+          content: `
+            <div class="mt-4 rounded-xl border vn-bg vn-border divide-y" style="border-color:var(--vn-border)">
+              <div class="p-3.5 flex items-start gap-3"><span class="mt-0.5 vn-accent-text">${ic.mic}</span><div><div class="font-medium">Mic + Live Activity</div><p class="vn-muted mt-0.5 leading-relaxed">Dynamic Island shows live recording status so you never lose a meeting.</p></div></div>
+              <div class="p-3.5 flex items-start gap-3" style="border-color:var(--vn-border)"><span class="mt-0.5 vn-accent-text">${ic.bell}</span><div><div class="font-medium">Watchdog &amp; trial alerts</div><p class="vn-muted mt-0.5 leading-relaxed">Instant alert if mic goes silent, plus 2-day trial renewal reminder.</p></div></div>
+            </div>
+          `
+        },
+        {
+          kicker: 'Step 3 of 3', title: 'Private by default', desc: 'GDPR & EU-ready from day one.',
+          content: `
+            <div class="mt-4 space-y-2.5">
+              <div class="p-3.5 rounded-xl border vn-bg vn-border space-y-1"><div class="flex items-center gap-2 font-medium">${ic.shield}<span>Recording consent</span></div><p class="vn-muted leading-relaxed">Always inform participants before recording calls or meetings.</p></div>
+              <div class="p-3.5 rounded-xl border vn-bg vn-border space-y-1"><div class="font-medium" style="color:var(--vn-ok)">Zero AI training on your audio</div><p class="vn-muted leading-relaxed">Auto-delete audio after transcription, or delete your account anytime.</p></div>
+            </div>
+          `
+        }
+      ];
+      const cur = steps[state.obStep];
+
+      const s1 = phone(
+        '1.1 Bot-Free Onboarding',
+        'Interactive: pick use case and step through permissions & privacy.',
+        `
+          <div class="flex items-center justify-between pt-2">
+            <span class="vn-muted font-medium">${cur.kicker}</span>
+            <div class="flex gap-1.5">${[0,1,2].map(i => `<span class="h-1 rounded-full transition-all" style="width:${i===state.obStep?'24px':'8px'}; background-color:${i===state.obStep?'var(--vn-accent)':'var(--vn-border)'}"></span>`).join('')}</div>
+          </div>
+          <div class="mt-4 flex-1">
+            <h2 class="text-base font-semibold tracking-tight leading-snug">${cur.title}</h2>
+            <p class="vn-muted mt-1 leading-relaxed">${cur.desc}</p>
+            ${cur.content}
+          </div>
+          <div class="pt-3 space-y-2">
+            <div class="flex gap-2">
+              ${state.obStep > 0 ? `<button onclick="setObStep(${state.obStep - 1})" class="px-4 py-2.5 rounded-xl border vn-border font-medium">Back</button>` : ''}
+              <button onclick="setObStep(${(state.obStep + 1) % 3})" class="flex-1 py-2.5 rounded-xl vn-cta font-medium">${state.obStep === 2 ? 'Continue with Apple / Google' : 'Continue'}</button>
+            </div>
+            <div class="text-center vn-muted">12+ UI locales · 50+ STT languages</div>
+          </div>
+        `
+      );
+
+      const s2 = phone(
+        '1.2 Home + Quick Dictate Mode',
+        'Interactive: toggle between Record Library and 1-tap Clean Dictation.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <h2 class="text-lg font-semibold tracking-tight">${L.notes}</h2>
+            <div class="flex p-0.5 rounded-lg vn-subtle text-[11px]">
+              <button onclick="setHomeMode('record')" class="px-2 py-1 rounded-md ${state.homeMode==='record' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">${L.record}</button>
+              <button onclick="setHomeMode('dictate')" class="px-2 py-1 rounded-md ${state.homeMode==='dictate' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">${L.dictate}</button>
+            </div>
+          </div>
+
+          ${state.homeMode === 'dictate' ? `
+            <div class="mt-4 flex-1 flex flex-col gap-3 animate-sheet">
+              <div class="p-3.5 rounded-xl vn-accent-pill text-xs font-medium flex items-center justify-between">
+                <span class="flex items-center gap-1.5">${ic.sparkles}<span>Clean Dictation (No "um / uh")</span></span>
+                <span>Auto-copy</span>
+              </div>
+              <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-2">
+                <div class="vn-muted line-through opacity-75">"Um, hey Priya, so basically like let's move the launch to Friday..."</div>
+                <div class="font-medium leading-relaxed">"Hi Priya — let's move the launch to Friday so we can finish QA."</div>
+                <div class="pt-1 flex justify-end">
+                  <button class="px-3 py-1.5 rounded-lg vn-cta font-medium flex items-center gap-1.5">${ic.copy}<span>Copied ✓</span></button>
+                </div>
+              </div>
+              <div class="mt-auto text-center vn-muted">Replaces buggy OS dictation · Works in 50+ languages</div>
+            </div>
+          ` : `
+            <div class="mt-3 px-3.5 py-2 rounded-xl vn-bg border vn-border flex items-center gap-2 vn-muted">${ic.search}<span class="truncate">${L.search}</span></div>
+            <div class="mt-2.5 px-3 py-2 rounded-xl vn-subtle flex items-center justify-between">
+              <span class="vn-muted">Free · 84 / 120 min</span>
+              <div class="w-16 h-1.5 rounded-full overflow-hidden" style="background-color:var(--vn-border)"><div class="h-full rounded-full" style="width:70%; background-color:var(--vn-accent)"></div></div>
+            </div>
+            <div class="mt-3 flex-1 divide-y" style="border-color:var(--vn-border)">
+              <div class="py-2.5 flex items-start gap-2.5">
+                <span class="mt-0.5 w-7 h-7 rounded-lg vn-accent-pill flex items-center justify-center shrink-0">${ic.briefcase}</span>
+                <div class="min-w-0 flex-1"><div class="flex justify-between"><span class="font-semibold truncate">Q4 Product Sync</span><span class="vn-muted tabular">10:15</span></div><p class="vn-muted truncate">42 min · 3 speakers · Hinglish</p></div>
+              </div>
+              <div class="py-2.5 flex items-start gap-2.5" style="border-color:var(--vn-border)">
+                <span class="mt-0.5 w-7 h-7 rounded-lg vn-subtle flex items-center justify-center shrink-0 vn-muted">${ic.book}</span>
+                <div class="min-w-0 flex-1"><div class="flex justify-between"><span class="font-semibold truncate">Distributed Systems #14</span><span class="vn-muted tabular">Yest.</span></div><p class="vn-muted truncate">1h 12m · 2 marks · Lecture</p></div>
+              </div>
+              <div class="py-2.5 flex items-start gap-2.5" style="border-color:var(--vn-border)">
+                <span class="mt-0.5 w-7 h-7 rounded-lg vn-subtle flex items-center justify-center shrink-0">${ic.whatsapp}</span>
+                <div class="min-w-0 flex-1"><div class="flex justify-between"><span class="font-semibold truncate">WhatsApp: Client Note</span><span class="vn-muted tabular">Mon</span></div><p class="vn-muted truncate">4 min · Imported · Hinglish</p></div>
+              </div>
+            </div>
+          `}
+
+          <div class="pt-3 border-t vn-border flex items-center justify-between px-2">
+            <button onclick="goJourney(3)" class="flex flex-col items-center gap-1 vn-muted">${ic.upload}<span>Import</span></button>
+            <button onclick="goJourney(0)" class="w-13 h-13 -mt-6 rounded-full text-white flex items-center justify-center rec-pulse p-3.5" style="background-color:var(--vn-record); box-shadow: 0 0 0 4px var(--vn-surface)">${ic.mic}</button>
+            <button onclick="goJourney(2)" class="flex flex-col items-center gap-1 vn-muted">${ic.sparkles}<span>Ask all</span></button>
+          </div>
+        `
+      );
+
+      const heights = [26, 52, 38, 78, 48, 86, 62, 94, 44, 72, 58, 90, 64, 40, 74, 52, 34];
+      const dynamicIsland = `
+        <div class="px-3 py-1 rounded-full bg-[#0C0D10] text-[#E2E5EC] flex items-center gap-2 text-[10px] font-mono tabular border border-white/10">
+          <span class="w-1.5 h-1.5 rounded-full" style="background-color:var(--vn-record)"></span>
+          <span>${fmtTime(state.recSeconds)}</span>
+          ${eqAnim()}
+        </div>
+      `;
+
+      const s3 = phone(
+        '1.3 Live Capture + Scratchpad + Watchdog',
+        'Dynamic Island live pill + Granola-style scratchpad + 0 dB silence alert.',
+        `
+          <div class="flex items-center justify-between pt-0.5">
+            <span class="vn-muted">30s chunk #84 · BG Safe</span>
+            <button onclick="toggleSilence()" class="px-2 py-0.5 rounded-md border vn-border text-[11px] ${state.silenceAlert ? 'vn-warn-pill border-transparent' : 'vn-muted'}">
+              ${state.silenceAlert ? 'Clear alert' : 'Test 0dB alert'}
+            </button>
+          </div>
+
+          ${state.silenceAlert ? `
+            <div class="mt-2 p-2.5 rounded-xl vn-warn-pill flex items-center gap-2 animate-sheet">
+              ${ic.alert}<span class="font-medium">Mic silent for 30s — check Bluetooth/mute</span>
+            </div>
+          ` : ''}
+
+          <div class="mt-3 text-center">
+            <div id="liveTimer" class="text-3xl font-light tracking-tight tabular">${fmtTime(state.recSeconds)}</div>
+          </div>
+
+          <div class="mt-2.5 h-11 flex items-center justify-center gap-1.5 px-3">
+            ${heights.map((h, i) => `<div class="w-1 rounded-full ${state.paused || state.silenceAlert ? 'opacity-20' : 'wave-bar'}" style="height:${state.silenceAlert ? 12 : h}%; background-color:var(--vn-accent); animation-delay:${(i * 0.06).toFixed(2)}s"></div>`).join('')}
+          </div>
+
+          <!-- Granola-style Live Scratchpad -->
+          <div class="mt-3 p-2.5 rounded-xl vn-bg border vn-border space-y-1.5">
+            <div class="flex items-center justify-between vn-muted">
+              <span class="flex items-center gap-1 font-medium" style="color:var(--vn-ink)">${ic.pen}<span>Live scratchpad</span></span>
+              <span>Blends into summary</span>
+            </div>
+            <div class="vn-muted leading-relaxed">• Push for &lt;30% COGS cap<br/>• Confirm iOS Watch background mode</div>
+          </div>
+
+          <!-- Tap to Mark -->
+          <div class="mt-2.5 grid grid-cols-3 gap-1.5">
+            <button onclick="addMark('Key')" class="py-2 rounded-xl border vn-border vn-bg hover:opacity-85 flex items-center justify-center gap-1 font-medium">${ic.flag}<span>Key</span></button>
+            <button onclick="addMark('Task')" class="py-2 rounded-xl border vn-border vn-bg hover:opacity-85 flex items-center justify-center gap-1 font-medium">${ic.check}<span>Task</span></button>
+            <button onclick="addMark('Ask')" class="py-2 rounded-xl border vn-border vn-bg hover:opacity-85 flex items-center justify-center gap-1 font-medium">${ic.help}<span>Ask</span></button>
+          </div>
+
+          <div class="mt-2.5 flex-1 space-y-1 overflow-y-auto max-h-20">
+            ${state.marks.map(m => `
+              <div class="flex items-center gap-2 py-1.5 px-2.5 rounded-lg vn-bg border vn-border animate-sheet">
+                <span class="font-mono tabular vn-accent-text font-medium">${m.time}</span>
+                <span class="flex-1 truncate">${m.note}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="pt-3 flex items-center gap-2.5">
+            <button onclick="togglePause()" class="flex-1 py-2.5 rounded-xl border vn-border vn-subtle flex items-center justify-center gap-1.5 font-medium">${state.paused ? ic.play : ic.pause}<span>${state.paused ? 'Resume' : 'Pause'}</span></button>
+            <button onclick="goJourney(1)" class="flex-1 py-2.5 rounded-xl vn-cta flex items-center justify-center gap-1.5 font-medium">${ic.stop}<span>Finish</span></button>
+          </div>
+        `,
+        dynamicIsland
+      );
+
+      const s4 = phone(
+        '1.4 Processing & Blended AI',
+        'Resumable Wi-Fi→5G upload + merges your live jotted bullets with transcript.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-semibold text-sm">Processing note</span>
+            <span class="px-2 py-0.5 rounded-md vn-accent-pill font-mono tabular">ETA ~38s</span>
+          </div>
+          <div class="mt-4 p-4 rounded-xl vn-bg border vn-border space-y-2.5">
+            <div class="flex items-center justify-between"><span class="flex items-center gap-2 font-medium">${ic.cloud}<span>Resumable upload</span></span><span class="font-mono tabular" style="color:var(--vn-ok)">19.4 MB ✓</span></div>
+            <div class="h-1.5 rounded-full overflow-hidden" style="background-color:var(--vn-border)"><div class="h-full rounded-full" style="width:100%; background-color:var(--vn-ok)"></div></div>
+            <div class="vn-muted">Wi-Fi → 5G resumed cleanly · 0 chunks lost</div>
+          </div>
+          <div class="mt-4 space-y-2.5 flex-1">
+            <div class="vn-muted font-medium">Pipeline progress</div>
+            <div class="p-3 rounded-xl vn-bg border vn-border flex items-center justify-between"><span>1. Speech-to-text (Hinglish)</span><span class="px-2 py-0.5 rounded-md vn-ok-pill font-medium">Done</span></div>
+            <div class="p-3 rounded-xl vn-bg border vn-border flex items-center justify-between"><span>2. Speaker diarization (3)</span><span class="px-2 py-0.5 rounded-md vn-ok-pill font-medium">Done</span></div>
+            <div class="p-3 rounded-xl vn-subtle border space-y-2" style="border-color:var(--vn-accent)">
+              <div class="flex items-center justify-between"><span class="font-medium">3. Blend 2 live jots + verify</span><span class="vn-accent-text font-medium flex items-center gap-1.5">${eqAnim()}<span>Active</span></span></div>
+              <div class="h-1 rounded-full shimmer-track" style="background-color:var(--vn-border)"><div class="h-full rounded-full" style="width:72%; background-color:var(--vn-accent)"></div></div>
+            </div>
+            <div class="p-3 rounded-xl vn-bg border vn-border flex items-center justify-between opacity-65"><span>4. pgvector &amp; MCP index</span><span class="vn-muted">Queued</span></div>
+          </div>
+          <div class="p-3 rounded-xl vn-subtle vn-muted flex items-center gap-2">${ic.shield}<span>Offline SQLite backup kept until synced.</span></div>
+        `
+      );
+
+      return `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 justify-items-center">${s1}${s2}${s3}${s4}</div>`;
+    }
+
+    function renderJ2() {
+      const turns = [
+        { name: 'Priya', time: '04:12', orig: 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche.', en: 'We should keep Pro pricing at $9.99/mo and AI COGS below 30%.' },
+        { name: 'Rahul', time: '04:29', orig: 'Agreed. Backend mein pgvector search aur R2 resumable uploads Week 2 tak done.', en: 'Agreed. Backend pgvector search and R2 resumable uploads will be done by Week 2.' },
+        { name: 'Shubham', time: '05:01', orig: 'Main iOS aur Android pe 2-hour background recording spike aaj test karta hoon.', en: 'I will test the 2-hour background recording spike on iOS and Android today.' }
+      ];
+
+      const s1 = phone(
+        '2.1 Blended Summary (Granola-Style)',
+        'Combines your live jotted bullets with grounded Hinglish→English transcript citations.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <span class="flex items-center gap-1 vn-muted">${ic.chevLeft}<span>Notes</span></span>
+            <div class="flex items-center gap-3 vn-muted"><button onclick="setSheet('templates')">${ic.sliders}</button><button onclick="goJourney(3)">${ic.share}</button></div>
+          </div>
+          <div class="mt-3">
+            <h2 class="text-base font-semibold tracking-tight leading-snug">Q4 Product &amp; Pricing Sync</h2>
+            <div class="flex items-center justify-between mt-1.5">
+              <span class="vn-muted">42 min · Hinglish → EN</span>
+              <div class="flex -space-x-1.5">${avatarSvg('Priya')}${avatarSvg('Rahul')}${avatarSvg('Shubham')}</div>
+            </div>
+          </div>
+          <div class="mt-3.5 grid grid-cols-4 p-1 rounded-xl vn-subtle text-center font-medium">
+            <span class="py-1.5 rounded-lg vn-surface shadow-sm">Summary</span><span class="py-1.5 vn-muted">Transcript</span><span class="py-1.5 vn-muted">Ask</span><span class="py-1.5 vn-muted">Actions</span>
+          </div>
+          <div class="mt-3.5 px-3 py-2 rounded-xl vn-accent-pill flex items-center gap-2 font-medium">
+            ${ic.pen}<span>Enhanced with your 2 live scratchpad notes</span>
+          </div>
+          <div class="mt-3.5 space-y-3.5 flex-1">
+            <div class="space-y-1">
+              <div class="font-semibold text-[13px]">Overview</div>
+              <p class="vn-muted leading-relaxed">Aligned on $9.99/mo Pro pricing with AI + STT COGS capped under 30%. Backend resumable uploads target Week 2, and Shubham starts the 2-hour mobile &amp; Watch background test today.</p>
+            </div>
+            <div class="space-y-2 pt-2.5 border-t vn-border">
+              <div class="font-semibold text-[13px]">Key decisions</div>
+              <div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded-md vn-accent-pill font-mono tabular shrink-0">04:12</span><p class="leading-relaxed">Hold Pro at $9.99/mo and cap COGS &lt; 30%.</p></div>
+              <div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded-md vn-accent-pill font-mono tabular shrink-0">05:01</span><p class="leading-relaxed">Verify 2-hour locked-screen &amp; Watch capture.</p></div>
+            </div>
+          </div>
+          <div class="pt-3 border-t vn-border flex items-center justify-between">
+            <div class="flex items-center gap-1.5 vn-muted"><button class="p-1.5">${ic.thumbsUp}</button><button class="p-1.5">${ic.thumbsDown}</button></div>
+            <button onclick="setSheet('rewrite')" class="px-3.5 py-2 rounded-xl vn-cta font-medium flex items-center gap-1.5">${ic.sparkles}<span>Rewrite</span></button>
+          </div>
+        `
+      );
+
+      const s2 = phone(
+        '2.2 Synchronized Transcript',
+        'Interactive: tap any turn to move active playback + equalizer, or translate EN.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-semibold text-sm">Transcript</span>
+            <button onclick="toggleTranslate()" class="px-2.5 py-1 rounded-lg border vn-border vn-bg flex items-center gap-1.5 font-medium">${ic.globe}<span>${state.translated ? 'Original' : 'Translate EN'}</span></button>
+          </div>
+          <div class="mt-3.5 p-3 rounded-xl vn-subtle flex items-center gap-3">
+            <span class="w-8 h-8 rounded-full vn-cta flex items-center justify-center shrink-0">${ic.play}</span>
+            <div class="flex-1 space-y-1.5">
+              <div class="h-1 rounded-full overflow-hidden" style="background-color:var(--vn-border)"><div class="h-full rounded-full transition-all duration-300" style="width:${(state.transcriptIdx + 1) * 30}%; background-color:var(--vn-accent)"></div></div>
+              <div class="flex justify-between vn-muted font-mono tabular"><span>${turns[state.transcriptIdx].time}</span><span>42:18</span></div>
+            </div>
+            <span class="font-mono tabular vn-muted">1.25×</span>
+          </div>
+          <div class="mt-4 space-y-2.5 flex-1">
+            ${turns.map((t, i) => `
+              <div onclick="setTurn(${i})" class="p-3 rounded-xl border cursor-pointer transition ${i === state.transcriptIdx ? 'vn-subtle' : 'border-transparent hover:opacity-90'}" style="${i === state.transcriptIdx ? 'border-color:var(--vn-accent)' : ''}">
+                <div class="flex items-center justify-between mb-1.5">
+                  <div class="flex items-center gap-2">${avatarSvg(t.name)}<span class="font-semibold">${t.name}</span>${i === state.transcriptIdx ? eqAnim() : ''}</div>
+                  <span class="font-mono tabular vn-muted">${t.time}</span>
+                </div>
+                <p class="leading-relaxed ${i === state.transcriptIdx ? '' : 'vn-muted'}">${state.translated ? t.en : t.orig}</p>
+              </div>
+            `).join('')}
+          </div>
+          <div class="pt-2 text-center vn-muted">Tap any sentence to play · Long-press to edit</div>
+        `
+      );
+
+      const sheets = {
+        rename: `
+          <div class="space-y-1"><div class="text-sm font-semibold">Rename speaker</div><p class="vn-muted">Updates all 14 turns in this note.</p></div>
+          <div class="mt-3 space-y-2">
+            <div class="px-3 py-2 rounded-xl vn-surface border vn-border flex items-center justify-between"><span class="flex items-center gap-2">${avatarSvg('Priya')}<span class="vn-muted">Speaker 1</span></span><span class="font-medium">Priya</span></div>
+            <div class="px-3 py-2 rounded-xl vn-surface border flex items-center justify-between" style="border-color:var(--vn-accent)"><span class="flex items-center gap-2">${avatarSvg('Rahul')}<span class="vn-muted">Speaker 2</span></span><span class="font-medium">Rahul</span></div>
+          </div>
+          <div class="mt-3 flex items-center justify-between vn-muted"><span>Remember across future notes</span>${toggleSwitch(true, 'void(0)')}</div>
+          <button class="mt-4 w-full py-2.5 rounded-xl vn-cta font-medium">Save name</button>
+        `,
+        templates: `
+          <div class="space-y-1"><div class="text-sm font-semibold">Summary template</div><p class="vn-muted">Regenerates cleanly in under 30s.</p></div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            ${['Meeting', 'Lecture', 'Interview', 'Sales call', 'Voice journal', '+ Custom'].map((tpl, idx) => `<div class="px-3 py-2.5 rounded-xl border text-center font-medium ${idx === 0 ? 'vn-surface' : 'vn-bg vn-border vn-muted'}" style="${idx === 0 ? 'border-color:var(--vn-accent)' : ''}">${tpl}</div>`).join('')}
+          </div>
+          <button class="mt-4 w-full py-2.5 rounded-xl vn-cta font-medium">Apply template</button>
+        `,
+        rewrite: `
+          <div class="space-y-1">
+            <div class="text-sm font-semibold">Rewrite &amp; Clean Copy</div>
+            <div class="flex gap-1.5 pt-1 overflow-x-auto no-scrollbar">
+              ${['Follow-up email', 'Clean Dictation', 'LinkedIn', 'Minutes'].map((r, i) => `<span class="px-2.5 py-1 rounded-lg border whitespace-nowrap ${i===0 ? 'vn-cta border-transparent' : 'vn-surface vn-border vn-muted'}">${r}</span>`).join('')}
+            </div>
+          </div>
+          <div class="mt-3 p-3 rounded-xl vn-surface border vn-border space-y-1.5 leading-relaxed">
+            <div class="font-medium">Subject: Q4 Sync Recap</div>
+            <p class="vn-muted">Hi team — Pro stays at $9.99/mo (&lt;30% COGS). Rahul leads R2 &amp; pgvector by Week 2; Shubham starts the 2h mobile recording test today.</p>
+          </div>
+          <button class="mt-3 w-full py-2.5 rounded-xl vn-cta font-medium flex items-center justify-center gap-1.5">${ic.copy}<span>Copy text</span></button>
+        `
+      };
+
+      const s3 = phone(
+        '2.3 Tamagui Bottom Sheets',
+        'Interactive: switch between Speakers, Templates, and Rewrite sheets.',
+        `
+          <div class="grid grid-cols-3 p-1 rounded-xl vn-subtle text-center font-medium mt-1">
+            <button onclick="setSheet('rename')" class="py-1.5 rounded-lg ${state.sheet==='rename' ? 'vn-surface shadow-sm' : 'vn-muted'}">Speakers</button>
+            <button onclick="setSheet('templates')" class="py-1.5 rounded-lg ${state.sheet==='templates' ? 'vn-surface shadow-sm' : 'vn-muted'}">Templates</button>
+            <button onclick="setSheet('rewrite')" class="py-1.5 rounded-lg ${state.sheet==='rewrite' ? 'vn-surface shadow-sm' : 'vn-muted'}">Rewrite</button>
+          </div>
+          <div class="flex-1 flex flex-col justify-end pt-6">
+            <div class="p-4 rounded-3xl vn-subtle border vn-border animate-sheet">
+              <div class="w-9 h-1 rounded-full opacity-25 mx-auto mb-3.5" style="background-color:var(--vn-ink)"></div>
+              ${sheets[state.sheet]}
+            </div>
+          </div>
+        `
+      );
+
+      return `<div class="grid grid-cols-1 md:grid-cols-3 gap-8 justify-items-center">${s1}${s2}${s3}</div>`;
+    }
+
+    function renderJ3() {
+      const samples = [
+        { q: 'What margin target did Priya set for the Pro plan?', a: 'Priya set a target to keep speech-to-text and LLM costs below 30% of revenue on the $9.99/mo plan.', source: '04:12 · Q4 Product & Pricing Sync', found: true },
+        { q: 'What monthly budget did we approve for TikTok ads?', a: 'Not found in your notes. None of your 142 synced notes mention an approved TikTok ad budget.', source: 'No matching transcript segment', found: false }
+      ];
+      const curQ = samples[state.askSample];
+
+      const s1 = phone(
+        '3.1 Ask My Notes (Grounded RAG)',
+        'Interactive: compare a cited answer vs. strict "Not found" abstention.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-semibold text-sm flex items-center gap-1.5">${ic.sparkles}<span>Ask my notes</span></span>
+            <div class="flex p-0.5 rounded-lg vn-subtle">
+              <button onclick="setAskScope('one')" class="px-2 py-1 rounded-md ${state.askScope==='one' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">This note</button>
+              <button onclick="setAskScope('all')" class="px-2 py-1 rounded-md ${state.askScope==='all' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">Library</button>
+            </div>
+          </div>
+          <div class="mt-3 flex gap-2">
+            <button onclick="setAskSample(0)" class="flex-1 py-1.5 rounded-xl border text-center font-medium ${state.askSample===0 ? 'vn-subtle' : 'vn-border vn-muted'}" style="${state.askSample===0 ? 'border-color:var(--vn-accent)' : ''}">Cited answer</button>
+            <button onclick="setAskSample(1)" class="flex-1 py-1.5 rounded-xl border text-center font-medium ${state.askSample===1 ? 'vn-subtle' : 'vn-border vn-muted'}" style="${state.askSample===1 ? 'border-color:var(--vn-accent)' : ''}">Unanswerable</button>
+          </div>
+          <div class="mt-5 space-y-3.5 flex-1 animate-sheet">
+            <div class="ml-8 p-3.5 rounded-2xl rounded-br-md vn-cta leading-relaxed">${curQ.q}</div>
+            <div class="mr-4 p-3.5 rounded-2xl rounded-bl-md vn-bg border vn-border space-y-2.5 leading-relaxed">
+              <p>${curQ.a}</p>
+              <div class="pt-2 border-t vn-border flex items-center gap-1.5 ${curQ.found ? 'vn-accent-text font-medium' : 'vn-muted'}">${curQ.found ? ic.play : ic.shield}<span>${curQ.source}</span></div>
+            </div>
+          </div>
+          <div class="mt-3 px-3.5 py-2.5 rounded-xl border vn-border vn-bg flex items-center justify-between vn-muted"><span>Ask anything in your notes...</span><span class="w-6 h-6 rounded-full vn-cta flex items-center justify-center">${ic.arrowUp}</span></div>
+        `
+      );
+
+      const s2 = phone(
+        '3.2 Verified Action Items',
+        'Every item links to its exact spoken quote. Unspoken owners stay unassigned.',
+        `
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-semibold text-sm">Action items</span>
+            <span class="px-2 py-0.5 rounded-md vn-ok-pill font-medium flex items-center gap-1">${ic.checkCircle}<span>Verified</span></span>
+          </div>
+          <div class="mt-4 space-y-3 flex-1">
+            <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-2">
+              <label class="flex items-start gap-2.5 cursor-pointer"><input type="checkbox" class="mt-0.5" style="accent-color:var(--vn-accent)" /><span class="font-medium leading-snug">Run 2-hour iOS &amp; Android background recording test</span></label>
+              <div class="pl-5 flex items-center justify-between vn-muted"><span class="flex items-center gap-1.5">${avatarSvg('Shubham')}<span>Shubham · Today</span></span><span class="font-mono tabular vn-accent-text">05:01</span></div>
+            </div>
+            <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-2">
+              <label class="flex items-start gap-2.5 cursor-pointer"><input type="checkbox" class="mt-0.5" style="accent-color:var(--vn-accent)" /><span class="font-medium leading-snug">Ship R2 resumable uploads &amp; pgvector search</span></label>
+              <div class="pl-5 flex items-center justify-between vn-muted"><span class="flex items-center gap-1.5">${avatarSvg('Rahul')}<span>Rahul · Week 2</span></span><span class="font-mono tabular vn-accent-text">04:29</span></div>
+            </div>
+            <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-2">
+              <label class="flex items-start gap-2.5 cursor-pointer"><input type="checkbox" class="mt-0.5" style="accent-color:var(--vn-accent)" /><span class="font-medium leading-snug">Confirm India regional pricing tiers</span></label>
+              <div class="pl-5 flex items-center justify-between vn-muted"><span>Unassigned · No date spoken</span><span class="font-mono tabular vn-accent-text">11:18</span></div>
+            </div>
+          </div>
+          <div class="pt-3 border-t vn-border flex items-center justify-between vn-muted"><span>Push to Reminders / Calendar</span><span>v1.1</span></div>
+        `
+      );
+
+      const s3 = phone(
+        '3.3 Hybrid Search & Folders',
+        'Full-text + pgvector meaning search in under 500ms, plus 30-day Trash.',
+        `
+          <div class="mt-1 px-3.5 py-2.5 rounded-xl vn-bg border flex items-center justify-between" style="border-color:var(--vn-accent)">
+            <div class="flex items-center gap-2">${ic.search}<span class="font-medium">pricing margin cap</span></div>
+            <span class="font-mono tabular vn-muted">142ms</span>
+          </div>
+          <div class="mt-3 flex gap-1.5 overflow-x-auto no-scrollbar">
+            ${['All notes', 'Favorites', 'Work', 'Trash (3)'].map((t, i) => `<span class="px-3 py-1.5 rounded-xl border whitespace-nowrap ${i===0 ? 'vn-cta border-transparent font-medium' : 'vn-bg vn-border vn-muted'}">${t}</span>`).join('')}
+          </div>
+          <div class="mt-4 space-y-3 flex-1">
+            <div class="vn-muted font-medium">2 matches across 142 notes</div>
+            <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-1.5">
+              <div class="flex justify-between items-baseline"><span class="font-semibold">Q4 Product &amp; Pricing Sync</span><span class="font-mono tabular vn-accent-text">04:12</span></div>
+              <p class="vn-muted leading-relaxed">"...keep <span style="color:var(--vn-ink)" class="font-medium underline">pricing</span> at $9.99/mo and <span style="color:var(--vn-ink)" class="font-medium underline">COGS below 30%</span>..."</p>
+            </div>
+            <div class="p-3.5 rounded-xl vn-bg border vn-border space-y-1.5">
+              <div class="flex justify-between items-baseline"><span class="font-semibold">Investor Prep Call</span><span class="font-mono tabular vn-accent-text">18:45</span></div>
+              <p class="vn-muted leading-relaxed">Semantic match: "unit economics and speech API gross margin ceiling..."</p>
+            </div>
+          </div>
+          <div class="pt-3 border-t vn-border flex items-center justify-between vn-muted"><span class="flex items-center gap-1.5">${ic.trash}<span>Trash kept 30 days</span></span><span class="vn-accent-text font-medium">Manage</span></div>
+        `
+      );
+
+      return `<div class="grid grid-cols-1 md:grid-cols-3 gap-8 justify-items-center">${s1}${s2}${s3}</div>`;
+    }
+
+    function renderJ4() {
+      const s1 = phone(
+        '4.1 WhatsApp Share Sheet',
+        'Forward a WhatsApp or Telegram voice note straight into VoiceNote AI in two taps.',
+        `
+          <div class="p-3.5 rounded-xl vn-bg border vn-border opacity-65 space-y-2 mt-1">
+            <div class="flex justify-between items-center vn-muted"><span class="flex items-center gap-1.5 font-medium" style="color:var(--vn-ink)">${ic.whatsapp}<span>Client Group</span></span><span>11:24</span></div>
+            <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl vn-subtle">${ic.play}<div class="flex-1 h-1 rounded-full" style="background-color:var(--vn-border)"></div><span class="font-mono tabular">03:48</span></div>
+          </div>
+          <div class="flex-1 flex flex-col justify-end pt-6">
+            <div class="p-4 rounded-3xl vn-subtle border vn-border space-y-4 animate-sheet">
+              <div class="w-9 h-1 rounded-full opacity-25 mx-auto" style="background-color:var(--vn-ink)"></div>
+              <div><div class="font-semibold text-sm">PTT-20261222.opus</div><div class="vn-muted">WhatsApp voice note · 1.4 MB</div></div>
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div class="flex flex-col items-center gap-1.5"><div class="w-12 h-12 rounded-2xl vn-cta flex items-center justify-center shadow">${ic.mic}</div><span class="font-semibold">VoiceNote</span></div>
+                ${['Mail', 'Notes', 'Files'].map(app => `<div class="flex flex-col items-center gap-1.5 opacity-45"><div class="w-12 h-12 rounded-2xl vn-surface border vn-border flex items-center justify-center">${ic.fileText}</div><span>${app}</span></div>`).join('')}
+              </div>
+              <button class="w-full py-2.5 rounded-xl vn-cta font-medium">Transcribe in Hinglish →</button>
+            </div>
+          </div>
+        `
+      );
+
+      const s2 = phone(
+        '4.2 Unified Import (YouTube + Web/PDF)',
+        'Interactive: switch between YouTube/Podcast and Web Article / PDF link import.',
+        `
+          <div class="pt-1">
+            <h2 class="text-base font-semibold tracking-tight">Import anything</h2>
+            <p class="vn-muted mt-0.5">Audio, video, YouTube, podcasts, web &amp; PDFs</p>
+          </div>
+
+          <div class="mt-3 p-4 rounded-xl border border-dashed vn-border vn-bg text-center space-y-1.5">
+            <div class="w-9 h-9 rounded-full vn-subtle mx-auto flex items-center justify-center vn-accent-text">${ic.upload}</div>
+            <div class="font-medium">Files, Photos, or Drive (up to 3h / 1 GB)</div>
+            <div class="vn-muted">mp3, m4a, wav, opus, mp4, mov, pdf</div>
+          </div>
+
+          <div class="mt-3.5 grid grid-cols-2 p-1 rounded-xl vn-subtle text-center font-medium">
+            <button onclick="setImportMode('link')" class="py-1.5 rounded-lg ${state.importMode==='link' ? 'vn-surface shadow-sm' : 'vn-muted'}">YouTube / Pod</button>
+            <button onclick="setImportMode('webpdf')" class="py-1.5 rounded-lg ${state.importMode==='webpdf' ? 'vn-surface shadow-sm' : 'vn-muted'}">Web / PDF Link</button>
+          </div>
+
+          ${state.importMode === 'link' ? `
+            <div class="mt-3 space-y-2.5 animate-sheet">
+              <div class="p-2.5 rounded-xl vn-bg border vn-border flex items-center gap-3">
+                ${youtubeThumb()}
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="font-medium truncate">Building Reliable AI Apps</div>
+                  <div class="vn-muted">48:15 · Captions allowed ✓</div>
+                </div>
+              </div>
+              <button class="w-full py-2.5 rounded-xl vn-cta font-medium">Transcribe &amp; summarize (&lt;3 min)</button>
+            </div>
+          ` : `
+            <div class="mt-3 space-y-2.5 animate-sheet">
+              <div class="p-3 rounded-xl vn-bg border vn-border space-y-1.5">
+                <div class="flex items-center gap-2 font-medium">${ic.globe}<span class="truncate">stratechery.com/ai-voice-notes</span></div>
+                <div class="vn-muted">Web article · ~12 min read · Ready for Summary &amp; Ask My Notes</div>
+              </div>
+              <button class="w-full py-2.5 rounded-xl vn-cta font-medium">Save &amp; summarize article</button>
+            </div>
+          `}
+
+          <div class="mt-auto p-3 rounded-xl vn-subtle vn-muted leading-relaxed">
+            Restricted sources show a clear message with local upload fallback.
+          </div>
+        `
+      );
+
+      const s3 = phone(
+        '4.3 Export, Share & MCP Connector',
+        'Interactive: toggle audio inclusion or revoke share link + connect Claude/Cursor via MCP.',
+        `
+          <div class="pt-1"><h2 class="text-base font-semibold tracking-tight">Share, Export &amp; AI</h2></div>
+          <div class="mt-3.5 p-3.5 rounded-xl vn-bg border vn-border space-y-2.5">
+            <div class="flex items-center justify-between"><span class="font-medium">View-only link</span><span class="px-2 py-0.5 rounded-md font-medium ${state.shareRevoked ? 'vn-record-pill' : 'vn-ok-pill'}">${state.shareRevoked ? 'Revoked' : 'Active'}</span></div>
+            <div class="px-3 py-1.5 rounded-lg vn-subtle font-mono truncate vn-muted">${state.shareRevoked ? 'Returns 404 immediately' : 'voicenote.ai/s/9xK2mP7q'}</div>
+            <div class="flex items-center justify-between"><span class="vn-muted">Include audio player</span>${toggleSwitch(state.shareAudio, 'toggleShareAudio()')}</div>
+            <div class="flex gap-2">
+              <button class="flex-1 py-2 rounded-xl vn-cta font-medium">Copy link</button>
+              <button onclick="toggleShareRevoke()" class="px-3 py-2 rounded-xl border vn-border font-medium" style="color:${state.shareRevoked ? 'var(--vn-accent)' : 'var(--vn-record)'}">${state.shareRevoked ? 'Restore' : 'Revoke'}</button>
+            </div>
+          </div>
+
+          <div class="mt-3.5 space-y-2">
+            <div class="font-medium vn-muted">Export formats</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              ${['PDF', 'Docx', 'Markdown', 'TXT', 'SRT', 'VTT'].map(f => `<button class="py-2 rounded-xl border vn-border vn-bg hover:opacity-85 font-medium">${f}</button>`).join('')}
+            </div>
+          </div>
+
+          <!-- 2026 Power-User MCP Connector -->
+          <div class="mt-auto p-3 rounded-xl vn-subtle border vn-border flex items-center justify-between">
+            <div class="flex items-center gap-2">${ic.terminal}<div><div class="font-medium">MCP Server · v1.1</div><div class="vn-muted">Query notes in Claude / Cursor</div></div></div>
+            <span class="vn-accent-text font-medium">Setup</span>
+          </div>
+        `
+      );
+
+      return `<div class="grid grid-cols-1 md:grid-cols-3 gap-8 justify-items-center">${s1}${s2}${s3}</div>`;
+    }
+
+    function renderJ5() {
+      const L = locales[state.locale];
+      const asideViews = {
+        summary: `<div class="p-4 rounded-xl vn-surface border vn-border space-y-2.5 leading-relaxed animate-sheet"><div class="px-2.5 py-1.5 rounded-lg vn-accent-pill font-medium">Blended with 2 live scratchpad notes</div><div class="font-semibold pt-1">Decisions</div><div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded vn-accent-pill font-mono tabular shrink-0">04:12</span><span>Pro stays at ${L.moPrice}; keep COGS below 30%.</span></div><div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded vn-accent-pill font-mono tabular shrink-0">04:29</span><span>R2 resumable uploads &amp; pgvector search by Week 2.</span></div></div>`,
+        ask: `<div class="p-4 rounded-xl vn-surface border vn-border space-y-2.5 leading-relaxed animate-sheet"><div class="font-semibold">Ask across library (142 notes)</div><div class="p-2.5 rounded-lg vn-subtle vn-muted">What did Shubham commit to today?</div><p>Testing the 2-hour background recording spike on iOS and Android. <span class="px-1.5 py-0.5 rounded vn-accent-pill font-mono tabular">05:01</span></p></div>`,
+        rewrite: `<div class="p-4 rounded-xl vn-surface border vn-border space-y-2 leading-relaxed animate-sheet"><div class="font-semibold">Follow-up Email Draft</div><p class="vn-muted">Hi team — recap from our Q4 sync: Pro stays at ${L.moPrice} (&lt;30% COGS). Rahul leads R2/pgvector by Week 2 and Shubham starts the 2h audio spike today.</p><button class="px-3 py-1.5 rounded-lg vn-cta font-medium flex items-center gap-1.5">${ic.copy}<span>Copy draft</span></button></div>`
+      };
+
+      const views = {
+        landing: `
+          <div class="p-6 sm:p-10 space-y-8 animate-stage">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-2 font-semibold text-sm">${ic.mic}<span>VoiceNote AI</span></div>
+              <div class="flex items-center gap-5 text-xs vn-muted">
+                <span>Features</span><span>Free Tools</span><span>Privacy</span><span>${L.regionNote}</span>
+                <button onclick="setWebView('editor')" class="px-3.5 py-2 rounded-xl vn-cta font-medium">Start free</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div class="lg:col-span-7 space-y-4">
+                <div class="text-xs font-medium vn-accent-text">No meeting bots · iOS, Android &amp; Web · 12+ Locales · 50+ STT Languages</div>
+                <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">${L.heroTitle}</h2>
+                <p class="text-sm vn-muted leading-relaxed max-w-xl">Record 2-hour meetings, dictate clean text without filler words, forward WhatsApp voice notes, or drop any YouTube, podcast, or web link—every summary cites the exact timestamp.</p>
+                <div class="max-w-md">${heroIllustration()}</div>
+                <div class="flex flex-wrap gap-2 pt-1 text-xs">
+                  <span class="px-3 py-1.5 rounded-xl vn-subtle border vn-border">Free Tool: WhatsApp → Text</span>
+                  <span class="px-3 py-1.5 rounded-xl vn-subtle border vn-border">Free Tool: YouTube → Notes</span>
+                  <span class="px-3 py-1.5 rounded-xl vn-subtle border vn-border">Free Tool: Hinglish → EN</span>
+                </div>
+              </div>
+              <div class="lg:col-span-5 p-5 rounded-2xl vn-bg border vn-border space-y-4">
+                <div class="flex items-center justify-between text-xs"><span class="font-semibold">Simple pricing</span><span class="vn-accent-text font-medium">${L.regionNote}</span></div>
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                  <div class="p-3.5 rounded-xl vn-surface border vn-border space-y-1"><div class="vn-muted">Free</div><div class="text-lg font-semibold tabular">${L.freePrice}</div><div class="vn-muted pt-1">120 min/mo · 30m notes</div></div>
+                  <div class="p-3.5 rounded-xl vn-surface border space-y-1" style="border-color:var(--vn-accent)"><div class="vn-accent-text font-medium">Pro Yearly</div><div class="text-lg font-semibold tabular">${L.yrPrice}</div><div class="vn-muted pt-1">1,200 min/mo · 7-day trial</div></div>
+                </div>
+                <div class="text-xs vn-muted">No weekly traps · 2-day trial reminder · Cancel in two taps</div>
+              </div>
+            </div>
+          </div>
+        `,
+        editor: `
+          <div class="grid grid-cols-1 lg:grid-cols-12 min-h-[470px] animate-stage">
+            <div class="lg:col-span-3 border-b lg:border-b-0 lg:border-r vn-border p-4 vn-bg flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">${L.notes}</span>
+                <button onclick="toggleWebRec()" class="px-2.5 py-1.5 rounded-lg text-white text-xs font-medium flex items-center gap-1.5 ${state.webRecording ? 'rec-pulse' : ''}" style="background-color:var(--vn-record)">
+                  <span class="w-1.5 h-1.5 rounded-full bg-white"></span>${state.webRecording ? 'Stop Rec' : L.record}
+                </button>
+              </div>
+              ${state.webRecording ? `<div class="p-2.5 rounded-xl vn-record-pill text-xs space-y-1 animate-sheet"><div class="font-medium flex justify-between"><span>Browser recording</span><span class="font-mono tabular">01:14</span></div><div class="opacity-85">Tab-close warning active (FR-1.6)</div></div>` : ''}
+              <div class="px-3 py-2 rounded-xl vn-surface border vn-border text-xs vn-muted flex items-center justify-between"><span class="flex items-center gap-2">${ic.search}<span>Spotlight...</span></span><kbd class="px-1.5 py-0.5 rounded vn-subtle font-mono text-[11px]">⌘K</kbd></div>
+              <div class="space-y-1 text-xs flex-1">
+                <div class="p-2.5 rounded-xl vn-subtle font-medium"><div>Q4 Product &amp; Pricing Sync</div><div class="vn-muted font-normal mt-0.5">42 min · Hinglish</div></div>
+                <div class="p-2.5 rounded-xl hover:opacity-80"><div>Distributed Systems #14</div><div class="vn-muted mt-0.5">1h 12m · Lecture</div></div>
+                <div class="p-2.5 rounded-xl hover:opacity-80"><div>stratechery.com/ai-voice</div><div class="vn-muted mt-0.5">Web Article · Saved</div></div>
+              </div>
+              <div class="p-3 rounded-xl border border-dashed vn-border text-center text-xs vn-muted">Mantine Dropzone · Audio, Video, PDF</div>
+            </div>
+
+            <div class="lg:col-span-5 border-b lg:border-b-0 lg:border-r vn-border p-5 space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div><h3 class="text-sm font-semibold">Q4 Product &amp; Pricing Sync</h3><div class="text-xs vn-muted mt-0.5">Dec 22, 2026 · 3 speakers · Hinglish</div></div>
+                <span class="px-2 py-0.5 rounded-md vn-ok-pill text-xs font-medium">Synced</span>
+              </div>
+              <div class="p-3 rounded-xl vn-subtle flex items-center gap-3 text-xs">
+                <span class="w-8 h-8 rounded-full vn-cta flex items-center justify-center shrink-0">${ic.play}</span>
+                <div class="flex-1 space-y-1"><div class="h-1 rounded-full overflow-hidden" style="background-color:var(--vn-border)"><div class="h-full rounded-full" style="width: 34%; background-color:var(--vn-accent)"></div></div><div class="flex justify-between font-mono tabular vn-muted"><span>04:12</span><span>42:18</span></div></div>
+                <span class="font-mono tabular vn-muted">1.25×</span>
+              </div>
+              <div class="space-y-3 text-xs leading-relaxed">
+                <div class="p-3.5 rounded-xl vn-subtle border" style="border-color:var(--vn-accent)">
+                  <div class="flex items-center justify-between mb-1.5"><span class="flex items-center gap-2 font-semibold">${avatarSvg('Priya')}<span>Priya</span>${eqAnim()}</span><span class="font-mono tabular vn-accent-text">04:12</span></div>
+                  <p>Humein <span class="underline font-medium">Pro pricing $9.99/mo</span> rakhni chahiye aur AI COGS 30% ke neeche.</p>
+                </div>
+                <div class="p-3.5 rounded-xl">
+                  <div class="flex items-center justify-between mb-1.5"><span class="flex items-center gap-2 font-semibold">${avatarSvg('Rahul')}<span>Rahul</span></span><span class="font-mono tabular vn-muted">04:29</span></div>
+                  <p class="vn-muted">Agreed. Backend mein pgvector search aur R2 resumable uploads Week 2 tak done.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-4 p-5 vn-bg space-y-4 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold">Assistant</span>
+                <div class="flex p-0.5 rounded-lg vn-subtle">
+                  <button onclick="setWebAside('summary')" class="px-2 py-1 rounded-md ${state.webAsideTab==='summary' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">Summary</button>
+                  <button onclick="setWebAside('ask')" class="px-2 py-1 rounded-md ${state.webAsideTab==='ask' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">Ask</button>
+                  <button onclick="setWebAside('rewrite')" class="px-2 py-1 rounded-md ${state.webAsideTab==='rewrite' ? 'vn-surface font-medium shadow-sm' : 'vn-muted'}">Rewrite</button>
+                </div>
+              </div>
+              ${asideViews[state.webAsideTab]}
+            </div>
+          </div>
+        `,
+        share: `
+          <div class="p-6 sm:p-10 max-w-2xl mx-auto space-y-6 animate-stage">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b vn-border">
+              <div><h3 class="text-base font-semibold">Q4 Product &amp; Pricing Sync</h3><div class="text-xs vn-muted mt-0.5">Shared via VoiceNote AI · View only</div></div>
+              <span class="text-xs vn-muted">42 min · 3 speakers</span>
+            </div>
+            <div class="p-3.5 rounded-xl vn-subtle flex items-center gap-3 text-xs"><span class="w-8 h-8 rounded-full vn-cta flex items-center justify-center">${ic.play}</span><div class="flex-1 h-1 rounded-full" style="background-color:var(--vn-border)"><div class="w-1/3 h-full rounded-full" style="background-color:var(--vn-accent)"></div></div><span class="font-mono tabular vn-muted">42:18</span></div>
+            <div class="space-y-2 text-xs leading-relaxed"><div class="font-semibold text-sm">Summary</div><p class="vn-muted">The team aligned on $9.99/mo Pro pricing with a 30% COGS cap, targeted Week 2 for backend uploads and semantic search, and started the 2-hour mobile background recording spike.</p></div>
+            <div class="p-4 rounded-xl vn-bg border vn-border flex flex-wrap items-center justify-between gap-3 text-xs"><span class="vn-muted">Record, transcribe, and search your own meetings.</span><button onclick="setWebView('landing')" class="px-4 py-2 rounded-xl vn-cta font-medium">Try VoiceNote AI free</button></div>
+          </div>
+        `,
+        billing: `
+          <div class="p-6 sm:p-10 max-w-2xl mx-auto space-y-6 text-xs animate-stage">
+            <div class="flex items-center justify-between pb-4 border-b vn-border">
+              <div><h3 class="text-base font-semibold flex items-center gap-2">${ic.creditCard}<span>Billing &amp; MCP Access</span></h3><p class="vn-muted mt-0.5">Unified entitlement across Stripe (Web) &amp; RevenueCat (iOS/Android)</p></div>
+              <span class="px-2.5 py-1 rounded-lg vn-ok-pill font-medium">Pro Yearly · Active</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl vn-bg border vn-border space-y-1.5"><div class="vn-muted">Monthly minutes used</div><div class="text-xl font-semibold tabular">312 <span class="text-xs font-normal vn-muted">/ 1,200 min</span></div><div class="h-1.5 rounded-full overflow-hidden" style="background-color:var(--vn-border)"><div class="h-full rounded-full" style="width:26%; background-color:var(--vn-accent)"></div></div></div>
+              <div class="p-4 rounded-xl vn-bg border vn-border space-y-1.5"><div class="vn-muted">Next renewal (${L.regionNote})</div><div class="text-xl font-semibold tabular">${L.yrPrice}</div><div class="vn-muted">Dec 29, 2027 · Stripe Portal</div></div>
+            </div>
+            <div class="p-4 rounded-xl vn-bg border vn-border space-y-2">
+              <div class="font-semibold flex items-center gap-2">${ic.terminal}<span>Personal Read-Only MCP Endpoint (v1.1)</span></div>
+              <div class="px-3 py-2 rounded-lg vn-subtle font-mono vn-muted truncate">https://mcp.voicenote.ai/v1/u/rahul_9x2k · Claude / Cursor Ready</div>
+            </div>
+          </div>
+        `
+      };
+
+      return `
+        <div class="web-shell overflow-hidden">
+          <div class="px-4 py-3 vn-subtle border-b vn-border flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full opacity-25" style="background-color:var(--vn-ink)"></span>
+              <span class="w-2.5 h-2.5 rounded-full opacity-25" style="background-color:var(--vn-ink)"></span>
+              <span class="w-2.5 h-2.5 rounded-full opacity-25" style="background-color:var(--vn-ink)"></span>
+              <span class="ml-2 px-3 py-1 rounded-lg vn-surface border vn-border text-xs font-mono vn-muted">voicenote.ai/${state.locale}/${state.webView === 'landing' ? '' : state.webView === 'editor' ? 'app' : state.webView === 'share' ? 's/9xK2mP7q' : 'billing'}</span>
+            </div>
+            <div class="flex p-0.5 rounded-xl vn-surface border vn-border text-xs overflow-x-auto no-scrollbar">
+              <button onclick="setWebView('landing')" class="px-3 py-1 rounded-lg whitespace-nowrap ${state.webView==='landing' ? 'vn-cta font-medium' : 'vn-muted'}">5.1 Landing &amp; SEO</button>
+              <button onclick="setWebView('editor')" class="px-3 py-1 rounded-lg whitespace-nowrap ${state.webView==='editor' ? 'vn-cta font-medium' : 'vn-muted'}">5.2 Web Studio</button>
+              <button onclick="setWebView('share')" class="px-3 py-1 rounded-lg whitespace-nowrap ${state.webView==='share' ? 'vn-cta font-medium' : 'vn-muted'}">5.3 Share Link</button>
+              <button onclick="setWebView('billing')" class="px-3 py-1 rounded-lg whitespace-nowrap ${state.webView==='billing' ? 'vn-cta font-medium' : 'vn-muted'}">5.4 Stripe &amp; MCP</button>
+            </div>
+          </div>
+          ${views[state.webView]}
+        </div>
+      `;
+    }
+
+    function renderJ6() {
+      const L = locales[state.locale];
+      const s1 = phone(
+        '6.1 PPP Localized Paywall',
+        'Updates live with the top Locale selector (USD / INR / EUR / JPY / SAR).',
+        `
+          <div class="pt-3 text-center space-y-1.5">
+            <div class="text-xs font-medium vn-accent-text">VoiceNote Pro · ${L.regionNote}</div>
+            <h2 class="text-lg font-semibold tracking-tight">1,200 minutes every month</h2>
+            <p class="vn-muted">One plan across iOS, Android, and Web.</p>
+          </div>
+          <div class="mt-5 space-y-2.5">
+            <div class="p-4 rounded-xl border vn-subtle flex items-center justify-between" style="border-color:var(--vn-accent)">
+              <div><div class="font-semibold">Yearly · ${L.yrPrice}</div><div class="vn-muted mt-0.5">7-day free trial · Save 58%</div></div>
+              <span class="vn-accent-text font-medium">Best</span>
+            </div>
+            <div class="p-4 rounded-xl border vn-border vn-bg flex items-center justify-between">
+              <div><div class="font-semibold">Monthly · ${L.moPrice}</div><div class="vn-muted mt-0.5">Cancel anytime in two taps</div></div>
+            </div>
+          </div>
+          <div class="mt-5 space-y-2 vn-muted">
+            <div class="flex items-center gap-2">${ic.bell}<span>Reminder sent 2 days before trial charges</span></div>
+            <div class="flex items-center gap-2">${ic.shield}<span>Zero AI training · No meeting bots</span></div>
+          </div>
+          <div class="mt-auto pt-4 space-y-2.5">
+            <button class="w-full py-3 rounded-xl vn-cta font-medium">${L.startTrial}</button>
+            <div class="text-center vn-muted">Auto-renews · Restore · Terms · Privacy</div>
+          </div>
+        `
+      );
+
+      const s2 = phone(
+        '6.2 Privacy, GDPR & Native Widgets',
+        'Interactive toggles + Apple Live Activity, Watch, Siri Shortcut & Android Tile.',
+        `
+          <div class="pt-1"><h2 class="text-base font-semibold tracking-tight">Privacy &amp; Native</h2></div>
+          <div class="mt-3 rounded-xl border vn-border vn-bg divide-y" style="border-color:var(--vn-border)">
+            <div class="p-3 flex items-center justify-between gap-2"><div><div class="font-medium">Delete audio after transcribe</div><div class="vn-muted">Keep text &amp; timestamps</div></div>${toggleSwitch(state.deleteAudio, 'toggleDeleteAudio()')}</div>
+            <div class="p-3 flex items-center justify-between gap-2" style="border-color:var(--vn-border)"><div><div class="font-medium">EU GDPR Data Region</div><div class="vn-muted">Frankfurt storage</div></div>${toggleSwitch(state.euRegion, 'toggleEuRegion()')}</div>
+            <div class="p-3 flex items-center justify-between gap-2" style="border-color:var(--vn-border)"><div><div class="font-medium">On-device Whisper · v1.1</div><div class="vn-muted">Offline, zero upload</div></div>${toggleSwitch(state.onDevice, 'toggleOnDevice()')}</div>
+          </div>
+
+          <!-- Apple Editorial Feature Bait: Lock Screen Live Activity -->
+          <div class="mt-3 p-3 rounded-xl bg-[#0E1015] text-[#E2E5EC] border border-white/10 space-y-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="flex items-center gap-1.5 font-medium"><span class="w-2 h-2 rounded-full rec-pulse" style="background-color:var(--vn-record)"></span><span>iOS Live Activity</span></span>
+              <span class="font-mono tabular">42:18</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div class="py-1.5 rounded-lg bg-white/10">Lock Widget</div>
+              <div class="py-1.5 rounded-lg bg-white/10">Watch App</div>
+              <div class="py-1.5 rounded-lg bg-white/10">Siri / Tile</div>
+            </div>
+          </div>
+
+          <button class="mt-auto w-full py-2.5 rounded-xl border font-medium" style="border-color:var(--vn-record); color:var(--vn-record)">Delete account &amp; all data</button>
+        `
+      );
+
+      const admin = `
+        <div class="vn-surface border vn-border rounded-2xl p-6 flex flex-col justify-between gap-5 w-full max-w-xl self-stretch">
+          <div class="flex items-start justify-between gap-3">
+            <div><div class="text-sm font-semibold">6.3 Mantine Admin · AI Quality, COGS &amp; Growth</div><p class="text-xs vn-muted mt-1">Weekly eval gate, unit economics &amp; worldwide ASO/UGC metrics</p></div>
+            <span class="px-2.5 py-1 rounded-lg vn-ok-pill text-xs font-medium tabular">COGS 19.2% / 30%</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            ${[
+              ['English WER', '5.2%', 'Target ≤ 8%'],
+              ['Hinglish Summary', '93.4%', 'Target ≥ 90%'],
+              ['Hallucinated Actions', '1.8%', 'Target < 5%'],
+              ['p90 Latency (60m)', '2m 14s', 'Target ≤ 5m'],
+              ['Cost / Audio Hour', '$0.14', 'STT + Cached LLM'],
+              ['Locales Active', '12 UI', '50+ STT + RTL']
+            ].map(([lbl, val, sub]) => `<div class="p-3.5 rounded-xl vn-bg border vn-border space-y-1"><div class="vn-muted">${lbl}</div><div class="text-lg font-semibold tabular">${val}</div><div class="vn-muted">${sub}</div></div>`).join('')}
+          </div>
+          <div class="p-4 rounded-xl vn-bg border vn-border space-y-2 text-xs">
+            <div class="font-medium flex items-center justify-between">
+              <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background-color:var(--vn-ok)"></span><span>CI Eval Gate &amp; Growth Experiments</span></span>
+              <span class="vn-accent-text font-medium">RC Offering B +18%</span>
+            </div>
+            <div class="vn-muted leading-relaxed">LibriSpeech · AMI · 30 Hinglish clips · Adversarial "not found" 99% · Cross-localized ASO + UGC Reels attribution active.</div>
+          </div>
+        </div>
+      `;
+
+      return `<div class="flex flex-wrap xl:flex-nowrap gap-8 justify-center items-start">${s1}${s2}${admin}</div>`;
+    }
+
+    function render() {
+      const root = document.getElementById('rootApp');
+      root.classList.toggle('vn-theme-dark', state.theme === 'dark');
+      root.classList.toggle('vn-theme-light', state.theme === 'light');
+
+      const L = locales[state.locale];
+      document.getElementById('mainDirContainer').setAttribute('dir', L.dir);
+
+      ['en','hi','es','de','ja','ar'].forEach(code => {
+        const el = document.getElementById('loc-' + code);
+        if (el) el.className = `px-2 py-1 rounded-lg font-medium transition ${state.locale === code ? 'vn-surface shadow-sm' : 'vn-muted'}`;
+      });
+
+      document.getElementById('btnLight').className = `px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition ${state.theme==='light' ? 'vn-surface shadow-sm' : 'vn-muted'}`;
+      document.getElementById('btnDark').className = `px-2.5 py-1 rounded-lg flex items-center gap-1 font-medium transition ${state.theme==='dark' ? 'vn-surface shadow-sm' : 'vn-muted'}`;
+
+      document.getElementById('journeyNav').innerHTML = journeys.map((j, i) => `
+        <button onclick="goJourney(${i})" class="px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition ${i === state.journey ? 'vn-cta font-medium' : 'vn-muted hover:opacity-80'}">
+          <span class="font-mono opacity-70 mr-1.5">${j.num}</span>${j.title}
+        </button>
+      `).join('');
+
+      const cur = journeys[state.journey];
+      document.getElementById('journeyHeader').innerHTML = `
+        <div class="space-y-1.5 max-w-2xl">
+          <div class="text-xs font-mono vn-muted">JOURNEY ${cur.num} OF 06 · ${L.label}</div>
+          <h2 class="text-xl sm:text-2xl font-semibold tracking-tight">${cur.title}</h2>
+          <p class="text-sm vn-muted leading-relaxed">${cur.subtitle}</p>
+        </div>
+        <div class="px-3 py-1.5 rounded-xl vn-surface border vn-border text-xs vn-muted shrink-0">${cur.kit}</div>
+      `;
+
+      const stage = document.getElementById('stage');
+      stage.classList.remove('animate-stage');
+      void stage.offsetWidth;
+      stage.classList.add('animate-stage');
+      const fns = [renderJ1, renderJ2, renderJ3, renderJ4, renderJ5, renderJ6];
+      stage.innerHTML = fns[state.journey]();
+
+      const swatches = state.theme === 'dark'
+        ? [['Canvas', '#131519'], ['Surface', '#1A1D23'], ['Subtle', '#22262E'], ['Ink', '#E2E5EC'], ['Accent', '#7F8FFF'], ['Record', '#E36B6B']]
+        : [['Canvas', '#F8F8FA'], ['Surface', '#FFFFFF'], ['Subtle', '#F1F2F6'], ['Ink', '#17191F'], ['Accent', '#4C5FD5'], ['Record', '#D94848']];
+
+      document.getElementById('tokenStrip').innerHTML = `
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-semibold">${state.theme === 'dark' ? 'Subtle Dark Tokens' : 'Clean Light Tokens'}</span>
+          ${swatches.map(([name, hex]) => `<span class="inline-flex items-center gap-1.5 vn-muted"><span class="w-3.5 h-3.5 rounded-md border vn-border inline-block" style="background-color:${hex}"></span><span>${name}</span><span class="font-mono opacity-75">${hex}</span></span>`).join('')}
+        </div>
+        <span class="vn-muted">Mantine createTheme() + Tamagui createThemes() · ${L.dir.toUpperCase()}</span>
+      `;
+
+      document.getElementById('prevBtn').disabled = state.journey === 0;
+      document.getElementById('nextBtn').disabled = state.journey === journeys.length - 1;
+    }
+
+    setInterval(() => {
+      if (state.journey === 0 && !state.paused && !state.silenceAlert) {
+        state.recSeconds++;
+        const el = document.getElementById('liveTimer');
+        if (el) el.textContent = fmtTime(state.recSeconds);
+      }
+    }, 1000);
+
+    window.setTheme = (t) => { state.theme = t; render(); };
+    window.setLocale = (loc) => { state.locale = loc; render(); };
+    window.goJourney = (i) => { state.journey = i; render(); };
+    window.setObStep = (s) => { state.obStep = s; render(); };
+    window.setObUseCase = (u) => { state.obUseCase = u; render(); };
+    window.setHomeMode = (m) => { state.homeMode = m; render(); };
+    window.togglePause = () => { state.paused = !state.paused; render(); };
+    window.toggleSilence = () => { state.silenceAlert = !state.silenceAlert; render(); };
+    window.addMark = (kind) => {
+      const labels = { Key: 'Marked key insight', Task: 'Follow-up task', Ask: 'Question to revisit' };
+      state.marks.unshift({ time: fmtTime(state.recSeconds), kind, note: labels[kind] });
+      render();
+    };
+    window.toggleTranslate = () => { state.translated = !state.translated; render(); };
+    window.setTurn = (i) => { state.transcriptIdx = i; render(); };
+    window.setSheet = (s) => { state.sheet = s; render(); };
+    window.setAskScope = (s) => { state.askScope = s; render(); };
+    window.setAskSample = (i) => { state.askSample = i; render(); };
+    window.setImportMode = (m) => { state.importMode = m; render(); };
+    window.toggleShareAudio = () => { state.shareAudio = !state.shareAudio; render(); };
+    window.toggleShareRevoke = () => { state.shareRevoked = !state.shareRevoked; render(); };
+    window.setWebView = (v) => { state.webView = v; render(); };
+    window.setWebAside = (t) => { state.webAsideTab = t; render(); };
+    window.toggleWebRec = () => { state.webRecording = !state.webRecording; render(); };
+    window.toggleDeleteAudio = () => { state.deleteAudio = !state.deleteAudio; render(); };
+    window.toggleOnDevice = () => { state.onDevice = !state.onDevice; render(); };
+    window.toggleEuRegion = () => { state.euRegion = !state.euRegion; render(); };
+
+    document.getElementById('prevBtn').addEventListener('click', () => { if (state.journey > 0) { state.journey--; render(); } });
+    document.getElementById('nextBtn').addEventListener('click', () => { if (state.journey < journeys.length - 1) { state.journey++; render(); } });
+
+    render();
+  </script>
+</body>
+</html>

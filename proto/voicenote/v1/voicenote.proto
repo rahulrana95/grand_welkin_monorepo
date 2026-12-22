@@ -1,0 +1,198 @@
+syntax = "proto3";
+
+package voicenote.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/grand-welkin/monorepo/proto/voicenote/v1;voicenotev1";
+
+// ============================================================================
+// Core Enums
+// ============================================================================
+
+enum SourceType {
+  SOURCE_TYPE_UNSPECIFIED = 0;
+  SOURCE_TYPE_RECORD = 1;
+  SOURCE_TYPE_DICTATE = 2;
+  SOURCE_TYPE_IMPORT = 3;
+  SOURCE_TYPE_WHATSAPP_SHARE = 4;
+  SOURCE_TYPE_YOUTUBE_LINK = 5;
+  SOURCE_TYPE_PODCAST_LINK = 6;
+  SOURCE_TYPE_WEB_ARTICLE = 7;
+  SOURCE_TYPE_PDF_LINK = 8;
+}
+
+enum NoteStatus {
+  NOTE_STATUS_UNSPECIFIED = 0;
+  NOTE_STATUS_UPLOADING = 1;
+  NOTE_STATUS_TRANSCRIBING = 2;
+  NOTE_STATUS_SUMMARIZING = 3;
+  NOTE_STATUS_READY = 4;
+  NOTE_STATUS_FAILED = 5;
+}
+
+enum MarkKind {
+  MARK_KIND_UNSPECIFIED = 0;
+  MARK_KIND_IMPORTANT = 1;
+  MARK_KIND_TASK = 2;
+  MARK_KIND_QUESTION = 3;
+  MARK_KIND_SCRATCHPAD_JOT = 4;
+}
+
+enum SyncOp {
+  SYNC_OP_UNSPECIFIED = 0;
+  SYNC_OP_UPSERT = 1;
+  SYNC_OP_DELETE = 2;
+}
+
+// ============================================================================
+// Domain Messages
+// ============================================================================
+
+message Note {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string title = 2 [(buf.validate.field).string.max_len = 240];
+  SourceType source_type = 3;
+  string language = 4 [(buf.validate.field).string.max_len = 16];
+  int32 duration_seconds = 5 [(buf.validate.field).int32.gte = 0];
+  NoteStatus status = 6;
+  string template_id = 7;
+  string words_alignment_r2_key = 8; // Immutable MessagePack word timestamps in R2
+  int64 version = 9;
+  int64 created_at_ms = 10;
+  int64 updated_at_ms = 11;
+  int64 deleted_at_ms = 12; // 0 if active; >0 for 30-day Trash / tombstone
+}
+
+message TranscriptSegment {
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  string note_id = 2 [(buf.validate.field).string.uuid = true];
+  // Ephemeral per-note speaker label (never a cross-note biometric voiceprint).
+  string speaker_label = 3 [(buf.validate.field).string.max_len = 64];
+  int64 start_ms = 4 [(buf.validate.field).int64.gte = 0];
+  int64 end_ms = 5 [(buf.validate.field).int64.gte = 0];
+  string text = 6;
+  int64 version = 7;
+}
+
+message GroundedCitation {
+  string note_id = 1 [(buf.validate.field).string.uuid = true];
+  int64 timestamp_ms = 2 [(buf.validate.field).int64.gte = 0];
+  string evidence_quote = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+message ActionItem {
+  string id = 1;
+  string title = 2 [(buf.validate.field).string.min_len = 1];
+  // Empty string when unspoken — LLM must never hallucinate owners or due dates.
+  string owner = 3;
+  string due_date = 4;
+  GroundedCitation citation = 5;
+  bool verified = 6; // Set true only by deterministic post-output quote verifier.
+}
+
+// ============================================================================
+// Upload Service (Two-Phase Quota + Signed Multipart Staging -> Verified)
+// ============================================================================
+
+message InitUploadRequest {
+  string idempotency_key = 1 [(buf.validate.field).string.min_len = 8];
+  SourceType source_type = 2;
+  string mime_type = 3 [(buf.validate.field).string.min_len = 3];
+  int64 total_size_bytes = 4 [(buf.validate.field).int64 = {gt: 0, lte: 1073741824}];
+  int32 estimated_duration_seconds = 5 [(buf.validate.field).int32 = {gt: 0, lte: 10800}];
+  repeated int64 part_sizes_bytes = 6 [(buf.validate.field).repeated.min_items = 1];
+  repeated string part_sha256_b64 = 7 [(buf.validate.field).repeated.min_items = 1];
+}
+
+message PresignedPart {
+  int32 part_number = 1;
+  string upload_url = 2;
+  int64 exact_content_length = 3;
+}
+
+message InitUploadResponse {
+  string upload_id = 1;
+  string note_id = 2;
+  string quota_reservation_id = 3;
+  repeated PresignedPart parts = 4;
+  int64 expires_at_ms = 5;
+}
+
+message CompletedPart {
+  int32 part_number = 1;
+  string etag = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message LiveMark {
+  int64 at_ms = 1 [(buf.validate.field).int64.gte = 0];
+  MarkKind kind = 2;
+  string text = 3 [(buf.validate.field).string.max_len = 500];
+}
+
+message CompleteUploadRequest {
+  string upload_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated CompletedPart parts = 2 [(buf.validate.field).repeated.min_items = 1];
+  repeated LiveMark live_marks = 3;
+  string scratchpad_markdown = 4 [(buf.validate.field).string.max_len = 16000];
+}
+
+message CompleteUploadResponse {
+  string note_id = 1;
+  NoteStatus status = 2;
+}
+
+service UploadService {
+  rpc InitUpload(InitUploadRequest) returns (InitUploadResponse);
+  rpc CompleteUpload(CompleteUploadRequest) returns (CompleteUploadResponse);
+}
+
+// ============================================================================
+// Sync Service (Monotonic seq BIGSERIAL Changelog + 90-Day Tombstones)
+// ============================================================================
+
+message PullDeltaRequest {
+  int64 cursor_seq = 1 [(buf.validate.field).int64.gte = 0];
+  int32 limit = 2 [(buf.validate.field).int32 = {gte: 1, lte: 500}];
+}
+
+message SyncEvent {
+  int64 seq = 1;
+  string entity_type = 2;
+  string entity_id = 3;
+  SyncOp op = 4;
+  bytes payload_json = 5;
+  int64 created_at_ms = 6;
+}
+
+message PullDeltaResponse {
+  repeated SyncEvent events = 1;
+  int64 next_cursor_seq = 2;
+  bool has_more = 3;
+  bool full_resync_required = 4;
+}
+
+service SyncService {
+  rpc PullDelta(PullDeltaRequest) returns (PullDeltaResponse);
+}
+
+// ============================================================================
+// AI & Hybrid Search Service (Grounded RAG + Strict "Not Found" Abstention)
+// ============================================================================
+
+message AskNotesRequest {
+  string query = 1 [(buf.validate.field).string = {min_len: 1, max_len: 1000}];
+  // Empty means search across user's entire library; set to scope to one note.
+  string note_id = 2;
+  string response_locale = 3;
+}
+
+message AskNotesResponse {
+  bool found = 1;
+  string answer = 2;
+  repeated GroundedCitation citations = 3;
+}
+
+service AiService {
+  rpc AskNotes(AskNotesRequest) returns (AskNotesResponse);
+}

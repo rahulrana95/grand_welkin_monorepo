@@ -1,0 +1,6 @@
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "design_tokens_srcs",
+    srcs = glob(["src/**", "package.json"]),
+)
