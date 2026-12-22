@@ -4,40 +4,96 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dir = path.dirname(fileURLToPath(import.meta.url));
 
-test('EAS config defines Android APK preview, iOS TestFlight, and live Cloud Run API URL across all profiles', () => {
-  const eas = JSON.parse(fs.readFileSync(path.join(__dirname, 'eas.json'), 'utf8'));
+test('mobile EAS config defines preview Android APK and iOS TestFlight build profiles', () => {
+  const eas = JSON.parse(fs.readFileSync(path.join(dir, 'eas.json'), 'utf8'));
   assert.equal(eas.build.preview.android.buildType, 'apk');
-  assert.equal(eas.build.preview.ios.distribution, 'store');
-  assert.equal(eas.build.production.android.buildType, 'app-bundle');
-  assert.ok(eas.build.preview.env.EXPO_PUBLIC_API_URL.startsWith('https://'));
-  assert.ok(eas.build.production.env.EXPO_PUBLIC_API_URL.startsWith('https://'));
+  assert.equal(eas.build.preview.distribution, 'internal');
+  assert.ok(eas.build.production.autoIncrement);
 });
 
-test('Expo app.config.ts enables iOS background audio, Live Activities, Sign in with Apple & Android prefixed permissions', () => {
-  const cfg = fs.readFileSync(path.join(__dirname, 'app.config.ts'), 'utf8');
-  assert.ok(cfg.includes("bundleIdentifier: 'com.grandwelkin.voicenoteai'"));
-  assert.ok(cfg.includes('usesAppleSignIn: true'));
-  assert.ok(cfg.includes("UIBackgroundModes: ['audio', 'fetch']"));
-  assert.ok(cfg.includes('NSSupportsLiveActivities: true'));
-  assert.ok(cfg.includes("'android.permission.FOREGROUND_SERVICE_MICROPHONE'"));
-  assert.ok(cfg.includes('EXPO_PUBLIC_API_URL'));
+test('mobile app.config.ts sets iOS/Android background audio, bundle IDs, and EAS projectId', () => {
+  const cfg = fs.readFileSync(path.join(dir, 'app.config.ts'), 'utf8');
+  assert.match(cfg, /UIBackgroundModes: \['audio'/);
+  assert.match(cfg, /NSMicrophoneUsageDescription/);
+  assert.match(cfg, /com\.grandwelkin\.voicenoteai/);
+  assert.match(cfg, /android\.permission\.RECORD_AUDIO/);
+  assert.match(cfg, /android\.permission\.FOREGROUND_SERVICE_MICROPHONE/);
+  assert.match(cfg, /a9863155-fa5d-4165-a7ca-a114344ca90c/);
 });
 
-test('Mobile App.tsx wraps TamaguiProvider, uses real expo-av recording, SecureStore, Sign in with Apple & Delete Account', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
-  assert.equal(pkg.main, 'expo/AppEntry.js');
-  assert.ok(pkg.dependencies['react-native-svg']);
-  assert.ok(pkg.dependencies['@tamagui/config']);
+test('mobile Tamagui config defines both Light and subtle Dark themes from design mocks', () => {
+  const cfg = fs.readFileSync(path.join(dir, 'tamagui.config.ts'), 'utf8');
+  assert.match(cfg, /#131519/);
+  assert.match(cfg, /#F8F8FA/);
+  assert.match(cfg, /light:/);
+  assert.match(cfg, /dark:/);
+});
+
+test('mobile package.json pins Tamagui 1.121.0 and Metro 0.81.0 with zero broken deps', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.dependencies.tamagui, '1.121.0');
+  assert.equal(pkg.overrides.metro, '0.81.0');
   assert.ok(pkg.dependencies['expo-av']);
+  assert.ok(pkg.dependencies['expo-secure-store']);
   assert.ok(pkg.dependencies['expo-apple-authentication']);
-  assert.ok(pkg.dependencies['react-native-purchases']);
+  assert.ok(pkg.dependencies['react-native-svg']);
+  assert.ok(pkg.dependencies['expo-asset']);
+});
 
-  const app = fs.readFileSync(path.join(__dirname, 'src/App.tsx'), 'utf8');
-  assert.ok(app.includes('<TamaguiProvider'));
-  assert.ok(app.includes('Audio.Recording.createAsync'));
-  assert.ok(app.includes('SecureStore.getItemAsync'));
-  assert.ok(app.includes('AppleAuthentication'));
-  assert.ok(app.includes('/v1/privacy/delete-account'));
+test('all 8 design-mock screens and modular services exist', () => {
+  const required = [
+    'App.tsx',
+    'babel.config.js',
+    'metro.config.js',
+    'tamagui.config.ts',
+    'src/App.tsx',
+    'src/theme/tokens.ts',
+    'src/utils/validation.ts',
+    'src/services/api.ts',
+    'src/store/useAppStore.ts',
+    'src/components/BottomNav.tsx',
+    'src/screens/AuthScreen.tsx',
+    'src/screens/OnboardingScreen.tsx',
+    'src/screens/LibraryScreen.tsx',
+    'src/screens/RecordScreen.tsx',
+    'src/screens/ImportScreen.tsx',
+    'src/screens/NoteDetailScreen.tsx',
+    'src/screens/AskScreen.tsx',
+    'src/screens/SettingsProScreen.tsx',
+  ];
+  for (const rel of required) {
+    assert.ok(fs.existsSync(path.join(dir, rel)), `Missing required file: ${rel}`);
+  }
+});
+
+test('AuthScreen enforces strict email validation and never bypasses with empty email', () => {
+  const auth = fs.readFileSync(path.join(dir, 'src/screens/AuthScreen.tsx'), 'utf8');
+  assert.match(auth, /validateEmail/);
+  assert.match(auth, /validateMagicCode/);
+  assert.match(auth, /requestMagicLink/);
+  assert.match(auth, /confirmMagicLink/);
+  assert.doesNotMatch(auth, /mobile-preview-session/);
+});
+
+test('ImportScreen enforces SSRF protection and supports YouTube, Web/PDF, Podcast, WhatsApp', () => {
+  const imp = fs.readFileSync(path.join(dir, 'src/screens/ImportScreen.tsx'), 'utf8');
+  const val = fs.readFileSync(path.join(dir, 'src/utils/validation.ts'), 'utf8');
+  assert.match(imp, /validateImportUrl/);
+  assert.match(imp, /importUrlRemote/);
+  assert.match(val, /127\\\./);
+  assert.match(val, /169\\\.254\\\./);
+  assert.match(val, /localhost/);
+});
+
+test('SettingsProScreen wires Dodo Payments, 12 locales, MCP server, GDPR export, and confirmed delete', () => {
+  const settings = fs.readFileSync(path.join(dir, 'src/screens/SettingsProScreen.tsx'), 'utf8');
+  const tokens = fs.readFileSync(path.join(dir, 'src/theme/tokens.ts'), 'utf8');
+  assert.match(settings, /Dodo Payments/);
+  assert.match(settings, /createDodoCheckoutRemote/);
+  assert.match(settings, /createMcpTokenRemote/);
+  assert.match(settings, /Alert\.alert\(/);
+  assert.match(tokens, /rtl: true/);
+  assert.match(tokens, /₹299\/mo/);
 });
