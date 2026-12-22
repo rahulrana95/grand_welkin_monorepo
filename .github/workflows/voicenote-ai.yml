@@ -33,5 +33,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run Wave 1–7 backend security, AI, Billing, MCP, GDPR, Load & Mobile EAS suites
-        run: node --test voicenote-ai/backend/src/wave1.test.mjs voicenote-ai/backend/src/wave2.test.mjs voicenote-ai/backend/src/wave3.test.mjs voicenote-ai/backend/src/wave4_5.test.mjs voicenote-ai/backend/src/wave6_7.test.mjs voicenote-ai/mobile/mobile.test.mjs
+      - name: Run Wave 1–7, Prod Security, Dodo Payments & Mobile suites
+        run: NODE_ENV=test node --test voicenote-ai/backend/src/wave1.test.mjs voicenote-ai/backend/src/wave2.test.mjs voicenote-ai/backend/src/wave3.test.mjs voicenote-ai/backend/src/wave4_5.test.mjs voicenote-ai/backend/src/wave6_7.test.mjs voicenote-ai/backend/src/prod_security.test.mjs voicenote-ai/mobile/mobile.test.mjs

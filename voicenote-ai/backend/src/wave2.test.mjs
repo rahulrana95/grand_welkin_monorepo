@@ -46,8 +46,8 @@ test('UploadService: SHA-256 mismatch rejected and post-complete staging overwri
   assert.equal(done.status, 'ready');
   const verifiedBefore = uploads.verifiedObjects.get(done.verified_key).sha256;
 
-  // TOCTOU check: verified object is immutable even if staging buffer is mutated later
-  uploads.stagingBlobs.get(`${init.upload_id}:1`).bytes.fill(0);
+  // TOCTOU & memory-safety check: staging buffer evicted immediately after promotion, verified object intact
+  assert.equal(uploads.stagingBlobs.get(`${init.upload_id}:1`), undefined);
   const verifiedAfter = crypto
     .createHash('sha256')
     .update(uploads.verifiedObjects.get(done.verified_key).bytes)
