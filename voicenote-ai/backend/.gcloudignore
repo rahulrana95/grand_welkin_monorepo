@@ -1,0 +1,8 @@
+.git/
+.env*
+*.test.mjs
+migrations/
+BUILD.bazel
+*.map
+*.d.ts
+*.tsbuildinfo

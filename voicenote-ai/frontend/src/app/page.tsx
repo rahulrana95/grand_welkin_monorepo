@@ -27,6 +27,7 @@ import {
   Flag,
   Globe,
   Link2,
+  LogOut,
   Mic,
   Moon,
   Pause,
@@ -40,6 +41,17 @@ import {
 import { useAppStore, type LocaleCode } from '@/store/useAppStore';
 import { Wave3AssistantPanel } from '@/components/Wave3AssistantPanel';
 import { Wave45BillingPrivacyMcp } from '@/components/Wave45BillingPrivacyMcp';
+import {
+  auth,
+  clearSlidingSession,
+  completeFirestoreOnboarding,
+  ensureFirestoreUserProfile,
+  readSlidingSession,
+  signInWithFirebaseGoogle,
+  signOutFirebase,
+  touchSlidingSession,
+} from '@/lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4100';
 
@@ -176,26 +188,127 @@ export default function HomePage() {
       return res.json();
     },
     onSuccess: (data) => {
+      touchSlidingSession({ email: data.user.email, refreshToken: data.refresh_token });
       store.setSession(data.access_token, data.user.email, Boolean(data.is_first_time));
     },
   });
 
+  const [firebaseUid, setFirebaseUid] = useState<string | null>(null);
+  const [authPopupError, setAuthPopupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser || !fbUser.email) {
+        setFirebaseUid(null);
+        return;
+      }
+      setFirebaseUid(fbUser.uid);
+
+      // Enforce 40-day sliding inactivity window
+      const saved = readSlidingSession();
+      if (saved.expired) {
+        await signOutFirebase();
+        store.clearAuth();
+        return;
+      }
+
+      // If already active in Zustand, just slide the 40-day window forward
+      if (useAppStore.getState().token) {
+        touchSlidingSession({
+          email: fbUser.email,
+          uid: fbUser.uid,
+          refreshToken: saved.meta?.refreshToken ?? null,
+        });
+        return;
+      }
+
+      // Auto-restore session silently so returning users within 40 days don't need to log in again
+      try {
+        const profile = await ensureFirestoreUserProfile(fbUser);
+        let accessToken: string | null = null;
+        let nextRefresh: string | null = saved.meta?.refreshToken ?? null;
+
+        if (nextRefresh) {
+          const refRes = await fetch(`${API}/v1/auth/refresh`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ refresh_token: nextRefresh }),
+          });
+          if (refRes.ok) {
+            const refData = await refRes.json();
+            accessToken = refData.access_token;
+            nextRefresh = refData.refresh_token;
+          }
+        }
+
+        if (!accessToken) {
+          const exRes = await fetch(`${API}/v1/auth/oauth/google`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: fbUser.email, email_verified: true }),
+          });
+          if (exRes.ok) {
+            const exData = await exRes.json();
+            accessToken = exData.access_token;
+            nextRefresh = exData.refresh_token;
+          }
+        }
+
+        if (accessToken) {
+          touchSlidingSession({ email: fbUser.email, uid: fbUser.uid, refreshToken: nextRefresh });
+          useAppStore.getState().setSession(accessToken, fbUser.email, profile.isFirstTime);
+        }
+      } catch {
+        // Fallback to manual Sign-In button if auto-restore fails
+      }
+    });
+    return () => unsub();
+  }, []);
+
   const googleLoginMutation = useMutation({
     mutationFn: async () => {
+      setAuthPopupError(null);
+      const isLocalE2e = typeof window !== 'undefined' && window.location.hostname === '127.0.0.1';
+      let verifiedEmail = email;
+      let verifiedUid: string | null = null;
+      let fbFirstTime: boolean | null = null;
+
+      if (!isLocalE2e) {
+        const fbUser = await signInWithFirebaseGoogle();
+        if (!fbUser || !fbUser.email) throw new Error('GOOGLE_SIGNIN_CANCELLED');
+        verifiedEmail = fbUser.email;
+        verifiedUid = fbUser.uid;
+        setFirebaseUid(fbUser.uid);
+        const profile = await ensureFirestoreUserProfile(fbUser);
+        fbFirstTime = profile.isFirstTime;
+      }
+
       const res = await fetch(`${API}/v1/auth/oauth/google`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, email_verified: true }),
+        body: JSON.stringify({ email: verifiedEmail, email_verified: true }),
       });
-      return res.json();
+      const data = await res.json();
+      touchSlidingSession({
+        email: data.user.email,
+        uid: verifiedUid,
+        refreshToken: data.refresh_token,
+      });
+      return { ...data, is_first_time: fbFirstTime !== null ? fbFirstTime : Boolean(data.is_first_time) };
     },
     onSuccess: (data) => {
       store.setSession(data.access_token, data.user.email, Boolean(data.is_first_time));
+    },
+    onError: (err: Error) => {
+      setAuthPopupError(err.message || 'Google Sign-In popup was blocked or cancelled.');
     },
   });
 
   const completeOnboardingMutation = useMutation({
     mutationFn: async () => {
+      if (firebaseUid) {
+        await completeFirestoreOnboarding(firebaseUid, obUseCase, store.locale);
+      }
       const res = await fetch(`${API}/v1/auth/onboarding/complete`, {
         method: 'POST',
         headers: {
@@ -349,6 +462,22 @@ export default function HomePage() {
             >
               {colorScheme === 'dark' ? 'Light' : 'Dark'}
             </Button>
+            {store.token && (
+              <Button
+                id="signOutBtn"
+                size="xs"
+                variant="subtle"
+                color="gray"
+                leftSection={<LogOut size={14} />}
+                onClick={() => {
+                  clearSlidingSession();
+                  signOutFirebase().catch(() => {});
+                  store.clearAuth();
+                }}
+              >
+                Sign out
+              </Button>
+            )}
           </Group>
         </Group>
       </AppShell.Header>
@@ -488,6 +617,23 @@ export default function HomePage() {
               >
                 Continue with Google
               </Button>
+              {authPopupError && (
+                <Alert color="orange" variant="light" py="xs" role="alert">
+                  <Text size="xs">
+                    {authPopupError}{' '}
+                    {typeof window !== 'undefined' && (
+                      <a
+                        href={window.location.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ textDecoration: 'underline', fontWeight: 600 }}
+                      >
+                        Open in Browser to Sign In
+                      </a>
+                    )}
+                  </Text>
+                </Alert>
+              )}
               <Divider label="or email magic link" labelPosition="center" />
               <Group align="flex-end">
                 <TextInput
@@ -585,18 +731,26 @@ export default function HomePage() {
                     Zero AI training on your audio. Auto-delete audio anytime. Always inform
                     participants before recording calls or meetings.
                   </Alert>
-                  <Group grow mt="sm">
+                  <Group justify="space-between" mt="sm" wrap="nowrap">
                     <Button variant="default" onClick={() => setOnboardingStep(2)}>
                       Back
                     </Button>
                     <Button
                       id="obFinishBtn"
+                      style={{ flex: 1 }}
                       loading={completeOnboardingMutation.isPending}
                       onClick={() => completeOnboardingMutation.mutate()}
                     >
                       Acknowledge &amp; Enter Studio
                     </Button>
                   </Group>
+                  {completeOnboardingMutation.isError && (
+                    <Alert color="red" variant="light" py="xs" role="alert">
+                      <Text size="xs">
+                        Could not complete setup: {(completeOnboardingMutation.error as Error)?.message || 'Please retry.'}
+                      </Text>
+                    </Alert>
+                  )}
                 </Stack>
               )}
             </Stack>
@@ -791,7 +945,10 @@ export default function HomePage() {
           <Wave45BillingPrivacyMcp
             token={store.token}
             locale={store.locale}
-            onSignOutAfterShred={() => store.clearAuth()}
+            onSignOutAfterShred={() => {
+              signOutFirebase().catch(() => {});
+              store.clearAuth();
+            }}
           />
         )}
       </AppShell.Main>
