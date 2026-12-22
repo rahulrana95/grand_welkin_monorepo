@@ -12,6 +12,7 @@ import { exportNote, ShareService } from './exports/exporter.mjs';
 import { BillingService, PPP_CATALOG, verifyStripeSignature, verifyRevenueCatBearer } from './billing/service.mjs';
 import { CryptoShredService } from './privacy/crypto_shred.mjs';
 import { McpService } from './mcp/server.mjs';
+import { WormAuditChain, evaluateReleaseGates, BreakGlassService } from './admin/eval_gates.mjs';
 
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:3100',
@@ -58,9 +59,8 @@ export function createAppServer({
   const billing = new BillingService();
   const cryptoShred = new CryptoShredService();
   const mcp = new McpService({ store });
-  const wormAuditLog = [
-    { ts: new Date().toISOString(), actor: 'system', action: 'EVAL_GATE_PASS', detail: 'WER 5.2% · Hinglish 93.4% · Hallucinations 1.8%' },
-  ];
+  const worm = new WormAuditChain();
+  const breakGlass = new BreakGlassService({ worm });
 
   function extractToken(req) {
     const authHeader = req.headers.authorization || '';
@@ -544,12 +544,7 @@ export function createAppServer({
         const tombstone = cryptoShred.shredUser(claims.sub);
         mcp.revokeAllForUser(claims.sub);
         auth.revokeAllForUser(claims.sub);
-        wormAuditLog.push({
-          ts: new Date().toISOString(),
-          actor: 'privacy-engine',
-          action: 'GDPR_CRYPTO_SHRED',
-          detail: `DEK destroyed for hash ${tombstone.user_id_sha256.slice(0, 12)}...`,
-        });
+        worm.append('privacy-engine', 'GDPR_CRYPTO_SHRED', `DEK destroyed for hash ${tombstone.user_id_sha256.slice(0, 12)}...`);
         return sendJson(
           res,
           200,
@@ -573,7 +568,8 @@ export function createAppServer({
         if (claims.role !== 'admin') {
           return sendJson(res, 403, { error: 'ADMIN_RBAC_REQUIRED' }, corsHeaders);
         }
-        wormAuditLog.push({ ts: new Date().toISOString(), actor: claims.sub, action: 'VIEW_TELEMETRY', detail: 'PII-blind metrics read' });
+        worm.append(claims.sub, 'VIEW_TELEMETRY', 'PII-blind metrics read');
+        const chainCheck = worm.verifyChain();
         return sendJson(
           res,
           200,
@@ -586,10 +582,73 @@ export function createAppServer({
             p90_latency_seconds: 134,
             cost_per_audio_hour_usd: 0.14,
             locales_active: 12,
-            worm_audit_tail: wormAuditLog.slice(-5),
+            worm_chain_valid: chainCheck.valid,
+            worm_chain_length: chainCheck.length,
+            worm_head_hash: chainCheck.head_hash,
+            worm_audit_tail: worm.tail(8),
           },
           corsHeaders
         );
+      }
+
+      // Wave 6 & 7: Automated Release Eval Gate Runner (RBAC-gated)
+      if (req.method === 'POST' && url.pathname === '/v1/admin/eval-gate/run') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        if (claims.role !== 'admin') {
+          return sendJson(res, 403, { error: 'ADMIN_RBAC_REQUIRED' }, corsHeaders);
+        }
+        const body = await readJson(req);
+        const metrics = {
+          english_wer: Number(body.english_wer ?? 5.2),
+          hinglish_summary_accuracy: Number(body.hinglish_summary_accuracy ?? 93.4),
+          hallucinated_actions_percent: Number(body.hallucinated_actions_percent ?? 1.8),
+          p90_latency_seconds: Number(body.p90_latency_seconds ?? 134),
+          cogs_percent: Number(body.cogs_percent ?? 19.2),
+        };
+        const gate = evaluateReleaseGates(metrics);
+        worm.append(
+          claims.sub,
+          gate.passed ? 'EVAL_GATE_PASS' : 'EVAL_GATE_BLOCKED',
+          gate.passed ? 'All 5 PRD release thresholds green' : gate.blocker_reasons.join('; ')
+        );
+        return sendJson(res, 200, { ...gate, worm_audit_tail: worm.tail(8), worm_chain: worm.verifyChain() }, corsHeaders);
+      }
+
+      // Wave 6 & 7: Dual-Control JIT Break-Glass Support Access
+      if (req.method === 'POST' && url.pathname === '/v1/admin/break-glass/request') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        if (claims.role !== 'admin') {
+          return sendJson(res, 403, { error: 'ADMIN_RBAC_REQUIRED' }, corsHeaders);
+        }
+        const body = await readJson(req);
+        const rec = breakGlass.requestAccess({
+          requesterId: body.requester_id || claims.sub,
+          targetUserId: body.target_user_id || 'user-demo-42',
+          ticketId: body.ticket_id || 'SUP-2026-01',
+          reason: body.reason || 'User-consented transcription timestamp audit',
+        });
+        return sendJson(res, 200, { request: rec, worm_audit_tail: worm.tail(8), worm_chain: worm.verifyChain() }, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/admin/break-glass/approve') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        if (claims.role !== 'admin') {
+          return sendJson(res, 403, { error: 'ADMIN_RBAC_REQUIRED' }, corsHeaders);
+        }
+        const body = await readJson(req);
+        const rec = breakGlass.approveAccess({
+          requestId: body.request_id,
+          approverId: body.approver_id || claims.sub,
+        });
+        return sendJson(res, 200, { request: rec, worm_audit_tail: worm.tail(8), worm_chain: worm.verifyChain() }, corsHeaders);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/v1/admin/worm/verify') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        if (claims.role !== 'admin') {
+          return sendJson(res, 403, { error: 'ADMIN_RBAC_REQUIRED' }, corsHeaders);
+        }
+        return sendJson(res, 200, { ...worm.verifyChain(), tail: worm.tail(8) }, corsHeaders);
       }
 
       return sendJson(res, 404, { error: 'NOT_FOUND' }, corsHeaders);
@@ -598,7 +657,7 @@ export function createAppServer({
       const code =
         msg.startsWith('AUTH_') || msg.startsWith('MAGIC_') || msg.startsWith('REFRESH_') || msg === 'MCP_TOKEN_INVALID_OR_REVOKED'
           ? 401
-          : msg === 'MCP_FOLDER_EXCLUDED'
+          : msg === 'MCP_FOLDER_EXCLUDED' || msg === 'BREAK_GLASS_SELF_APPROVAL_FORBIDDEN'
             ? 403
             : msg === 'DEK_SHREDDED'
               ? 410
@@ -610,7 +669,7 @@ export function createAppServer({
     }
   });
 
-  return { server, store, auth, quota, billing, cryptoShred, mcp };
+  return { server, store, auth, quota, billing, cryptoShred, mcp, worm, breakGlass };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
