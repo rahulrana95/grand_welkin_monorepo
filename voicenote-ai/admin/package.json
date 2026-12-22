@@ -1,14 +1,32 @@
 {
   "name": "@voicenote/admin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "VoiceNote AI Isolated Admin Portal (Mantine + FIDO2/WebAuthn + AI Quality/COGS + WORM Audit)",
+  "type": "module",
+  "description": "VoiceNote AI Isolated Admin Portal (Next.js 15 + Mantine + TanStack React Query)",
   "scripts": {
-    "dev": "next dev --turbopack -p 3101",
+    "dev": "next dev -p 3101",
     "build": "next build",
-    "start": "next start -p 3101"
+    "start": "next start -p 3101 -H 127.0.0.1",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@voicenote/design-tokens": "workspace:*"
+    "@mantine/core": "^7.17.8",
+    "@mantine/hooks": "^7.17.8",
+    "@tanstack/react-query": "^5.76.1",
+    "@voicenote/design-tokens": "workspace:*",
+    "lucide-react": "^0.511.0",
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "postcss": "^8.5.3",
+    "postcss-preset-mantine": "^1.17.0",
+    "postcss-simple-vars": "^7.0.1",
+    "typescript": "^5.7.2"
   }
 }

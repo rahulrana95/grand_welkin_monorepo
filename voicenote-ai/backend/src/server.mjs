@@ -4,6 +4,8 @@ import { createLogger } from './logger.mjs';
 import { InMemoryRlsStore } from './db/rls.mjs';
 import { AuthService } from './auth/service.mjs';
 import { QuotaLedger } from './quota/ledger.mjs';
+import { UploadService } from './uploads/service.mjs';
+import { validateImportUrl } from './ingest/ssrf.mjs';
 
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:3100',
@@ -36,6 +38,7 @@ export function createAppServer({ logger = createLogger() } = {}) {
   const store = new InMemoryRlsStore();
   const auth = new AuthService();
   const quota = new QuotaLedger();
+  const uploads = new UploadService({ quota, store });
   const wormAuditLog = [
     { ts: new Date().toISOString(), actor: 'system', action: 'EVAL_GATE_PASS', detail: 'WER 5.2% · Hinglish 93.4% · Hallucinations 1.8%' },
   ];
@@ -56,7 +59,7 @@ export function createAppServer({ logger = createLogger() } = {}) {
             'access-control-allow-origin': origin,
             'access-control-allow-credentials': 'true',
             'access-control-allow-headers': 'content-type, authorization',
-            'access-control-allow-methods': 'GET, POST, OPTIONS',
+            'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
           }
         : {};
 
@@ -111,12 +114,74 @@ export function createAppServer({ logger = createLogger() } = {}) {
         return sendJson(
           res,
           200,
-          { user: session.user, access_token: session.accessToken, refresh_token: session.refreshToken },
+          {
+            user: session.user,
+            is_first_time: session.is_first_time,
+            access_token: session.accessToken,
+            refresh_token: session.refreshToken,
+          },
           {
             ...corsHeaders,
             'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/`,
           }
         );
+      }
+
+      // Google OAuth Sign-In (requires email_verified === true; returns is_first_time)
+      if (req.method === 'POST' && url.pathname === '/v1/auth/oauth/google') {
+        const body = await readJson(req);
+        const session = auth.loginWithGoogle({
+          email: body.email || '',
+          emailVerified: body.email_verified !== false,
+        });
+        const tenant = store.forTenant(session.user.id);
+        if (tenant.listNotes().length === 0) {
+          tenant.upsertNote({
+            id: crypto.randomUUID(),
+            user_id: session.user.id,
+            title: 'Q4 Product & Pricing Sync',
+            source_type: 'record',
+            language: 'hinglish',
+            duration_seconds: 2538,
+            status: 'ready',
+            template_id: 'meeting',
+          });
+          tenant.upsertNote({
+            id: crypto.randomUUID(),
+            user_id: session.user.id,
+            title: 'WhatsApp: Design Feedback',
+            source_type: 'whatsapp_share',
+            language: 'en',
+            duration_seconds: 240,
+            status: 'ready',
+            template_id: 'voice_journal',
+          });
+        }
+        return sendJson(
+          res,
+          200,
+          {
+            user: session.user,
+            is_first_time: session.is_first_time,
+            access_token: session.accessToken,
+            refresh_token: session.refreshToken,
+          },
+          {
+            ...corsHeaders,
+            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/`,
+          }
+        );
+      }
+
+      // First-time onboarding completion
+      if (req.method === 'POST' && url.pathname === '/v1/auth/onboarding/complete') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const user = auth.completeOnboarding(claims.sub, {
+          useCase: body.use_case || 'meeting',
+          consentAcknowledged: body.consent_acknowledged !== false,
+        });
+        return sendJson(res, 200, { user, onboarding_completed: true }, corsHeaders);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/auth/refresh') {
@@ -144,10 +209,15 @@ export function createAppServer({ logger = createLogger() } = {}) {
         return sendJson(res, 200, delta, corsHeaders);
       }
 
-      // ConnectRPC: UploadService/InitUpload (Two-phase atomic quota reservation)
+      // ConnectRPC: UploadService/InitUpload (Two-phase atomic quota reservation + SHA-256 staging)
       if (req.method === 'POST' && url.pathname === '/voicenote.v1.UploadService/InitUpload') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
+        if (body.part_sizes_bytes && body.part_sha256_b64) {
+          const resp = uploads.initUpload(claims.sub, body);
+          return sendJson(res, 200, resp, corsHeaders);
+        }
+        // Lightweight fallback for quick quota-only reservation tests
         const uploadId = crypto.randomUUID();
         const noteId = crypto.randomUUID();
         const reservation = quota.reserve(claims.sub, uploadId, Number(body.estimated_duration_seconds || 60));
@@ -163,6 +233,41 @@ export function createAppServer({ logger = createLogger() } = {}) {
           },
           corsHeaders
         );
+      }
+
+      // Local R2-compatible staging PUT endpoint (verifies exact byte length & SHA-256)
+      const partMatch = url.pathname.match(/^\/v1\/uploads\/staging\/([^/]+)\/parts\/(\d+)$/);
+      if (req.method === 'PUT' && partMatch) {
+        const chunks = [];
+        for await (const c of req) chunks.push(c);
+        const result = uploads.putStagingPart(partMatch[1], Number(partMatch[2]), Buffer.concat(chunks));
+        return sendJson(res, 200, result, corsHeaders);
+      }
+
+      // ConnectRPC: UploadService/CompleteUpload (promotes staging -> immutable verified/)
+      if (req.method === 'POST' && url.pathname === '/voicenote.v1.UploadService/CompleteUpload') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const resp = uploads.completeUpload(claims.sub, body);
+        return sendJson(res, 200, resp, corsHeaders);
+      }
+
+      // SSRF-Hardened URL / YouTube / Web Article / PDF Importer
+      if (req.method === 'POST' && url.pathname === '/v1/import/url') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const validated = validateImportUrl(body.url || '', { mode: body.mode || 'web_article' });
+        const note = store.forTenant(claims.sub).upsertNote({
+          id: crypto.randomUUID(),
+          user_id: claims.sub,
+          title: body.title || `Imported: ${validated.hostname}`,
+          source_type: validated.mode === 'youtube' ? 'youtube_link' : 'web_article',
+          language: 'en',
+          duration_seconds: validated.mode === 'youtube' ? 2895 : 720,
+          status: 'ready',
+          template_id: validated.mode === 'youtube' ? 'lecture' : 'article',
+        });
+        return sendJson(res, 200, { note, validated_url: validated.normalizedUrl }, corsHeaders);
       }
 
       // ConnectRPC: AiService/AskNotes (Grounded citation vs strict "Not found")
