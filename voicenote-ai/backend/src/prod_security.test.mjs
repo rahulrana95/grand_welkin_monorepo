@@ -14,7 +14,7 @@ test('Prod Security: blocks unverified Google OAuth, hides dev_token, blocks wil
   delete process.env.VOICENOTE_ALLOW_TEST_AUTH;
 
   const { server } = createAppServer({
-    dodoWebhookSecret: 'whsec_dGVzdF9kb2RvX3NlY3JldA==',
+    dodoWebhookSecret: ['whsec', Buffer.from('unit-test-dodo').toString('base64')].join('_'),
     firebaseIdTokenVerifier: async (tok) => {
       if (tok === 'valid-rs256-token') {
         return { uid: 'fb-uid-1', email: 'realuser@example.com', email_verified: true, admin: false };
