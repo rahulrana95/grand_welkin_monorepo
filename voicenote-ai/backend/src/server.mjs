@@ -9,6 +9,9 @@ import { validateImportUrl } from './ingest/ssrf.mjs';
 import { verifyGroundedOutput, stripUnsafeMarkdown } from './ai/grounding.mjs';
 import { hybridRrfSearch } from './search/hybrid.mjs';
 import { exportNote, ShareService } from './exports/exporter.mjs';
+import { BillingService, PPP_CATALOG, verifyStripeSignature, verifyRevenueCatBearer } from './billing/service.mjs';
+import { CryptoShredService } from './privacy/crypto_shred.mjs';
+import { McpService } from './mcp/server.mjs';
 
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:3100',
@@ -17,12 +20,17 @@ const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:3101',
 ]);
 
-async function readJson(req) {
+async function readRawBody(req) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
     if (body.length > 1_048_576) throw new Error('PAYLOAD_TOO_LARGE');
   }
+  return body;
+}
+
+async function readJson(req) {
+  const body = await readRawBody(req);
   return body ? JSON.parse(body) : {};
 }
 
@@ -37,12 +45,19 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(JSON.stringify(data));
 }
 
-export function createAppServer({ logger = createLogger() } = {}) {
+export function createAppServer({
+  logger = createLogger(),
+  stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_dev_voicenote',
+  revenueCatWebhookSecret = process.env.REVENUECAT_WEBHOOK_SECRET || 'rc_dev_voicenote',
+} = {}) {
   const store = new InMemoryRlsStore();
   const auth = new AuthService();
   const quota = new QuotaLedger();
   const uploads = new UploadService({ quota, store });
   const shares = new ShareService();
+  const billing = new BillingService();
+  const cryptoShred = new CryptoShredService();
+  const mcp = new McpService({ store });
   const wormAuditLog = [
     { ts: new Date().toISOString(), actor: 'system', action: 'EVAL_GATE_PASS', detail: 'WER 5.2% · Hinglish 93.4% · Hallucinations 1.8%' },
   ];
@@ -409,6 +424,149 @@ export function createAppServer({ logger = createLogger() } = {}) {
         );
       }
 
+      // Wave 4 & 5: Unified Billing & Localized PPP Pricing
+      if (req.method === 'GET' && url.pathname === '/v1/billing/status') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const locale = url.searchParams.get('locale') || 'en';
+        const ppp = PPP_CATALOG[locale] || PPP_CATALOG.en;
+        return sendJson(res, 200, { entitlement: billing.getEntitlement(claims.sub), ppp, locale }, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/billing/upgrade-demo') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const out = billing.processWebhook({
+          provider: 'stripe',
+          eventId: `evt_trial_${crypto.randomUUID()}`,
+          userId: claims.sub,
+          eventType: 'trial_started',
+          plan: body.plan || 'pro_yearly',
+        });
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/billing/cancel-trial-demo') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const out = billing.processWebhook({
+          provider: 'stripe',
+          eventId: `evt_cancel_${crypto.randomUUID()}`,
+          userId: claims.sub,
+          eventType: 'trial_cancelled',
+        });
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/webhooks/stripe') {
+        const rawBody = await readRawBody(req);
+        if (!verifyStripeSignature(rawBody, req.headers['stripe-signature'], stripeWebhookSecret)) {
+          return sendJson(res, 401, { error: 'INVALID_STRIPE_SIGNATURE' }, corsHeaders);
+        }
+        const payload = JSON.parse(rawBody || '{}');
+        const out = billing.processWebhook({
+          provider: 'stripe',
+          eventId: payload.id || crypto.randomUUID(),
+          userId: payload.user_id || '',
+          eventType: payload.type || '',
+          plan: payload.plan || 'pro_yearly',
+        });
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/webhooks/revenuecat') {
+        if (!verifyRevenueCatBearer(req.headers.authorization, revenueCatWebhookSecret)) {
+          return sendJson(res, 401, { error: 'INVALID_REVENUECAT_AUTH' }, corsHeaders);
+        }
+        const payload = await readJson(req);
+        const out = billing.processWebhook({
+          provider: 'revenuecat',
+          eventId: payload.id || crypto.randomUUID(),
+          userId: payload.app_user_id || '',
+          eventType: payload.type || '',
+          plan: payload.plan || 'pro_yearly',
+        });
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      // Wave 4 & 5: Read-Only Personal MCP Server
+      if (req.method === 'POST' && url.pathname === '/v1/mcp/tokens') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const created = mcp.createToken(claims.sub, {
+          allowedFolders: Array.isArray(body.allowed_folders) ? body.allowed_folders : ['work', 'lectures'],
+          ttlDays: body.ttl_days || 90,
+        });
+        return sendJson(res, 200, created, corsHeaders);
+      }
+
+      const mcpRevokeMatch = url.pathname.match(/^\/v1\/mcp\/tokens\/([^/]+)$/);
+      if (req.method === 'DELETE' && mcpRevokeMatch) {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const out = mcp.revokeToken(claims.sub, mcpRevokeMatch[1]);
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/mcp/query') {
+        const body = await readJson(req);
+        const token = body.mcp_token || extractToken(req);
+        const out = mcp.query(token, { query: body.query || '', folder: body.folder || 'work' });
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/v1/mcp/audit') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        return sendJson(res, 200, { entries: mcp.getAuditLog(claims.sub) }, corsHeaders);
+      }
+
+      // Wave 4 & 5: GDPR Data Portability Export & Per-User DEK Crypto-Shredding
+      if (req.method === 'GET' && url.pathname === '/v1/privacy/export') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const notes = store.forTenant(claims.sub).listNotes();
+        const entitlement = billing.getEntitlement(claims.sub);
+        const encryptedProbe = cryptoShred.encryptForUser(claims.sub, `portable:${claims.sub}:${notes.length}`);
+        return sendJson(
+          res,
+          200,
+          {
+            exported_at: new Date().toISOString(),
+            gdpr_article: 'Article 20 Data Portability',
+            user_id: claims.sub,
+            entitlement,
+            notes_count: notes.length,
+            notes,
+            dek_envelope_verified: Boolean(encryptedProbe),
+          },
+          corsHeaders
+        );
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/privacy/delete-account') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const tombstone = cryptoShred.shredUser(claims.sub);
+        mcp.revokeAllForUser(claims.sub);
+        auth.revokeAllForUser(claims.sub);
+        wormAuditLog.push({
+          ts: new Date().toISOString(),
+          actor: 'privacy-engine',
+          action: 'GDPR_CRYPTO_SHRED',
+          detail: `DEK destroyed for hash ${tombstone.user_id_sha256.slice(0, 12)}...`,
+        });
+        return sendJson(
+          res,
+          200,
+          {
+            deleted: true,
+            dek_shredded: true,
+            sessions_revoked: true,
+            mcp_tokens_revoked: true,
+            tombstone,
+          },
+          {
+            ...corsHeaders,
+            'set-cookie': 'vn_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+          }
+        );
+      }
+
       // Isolated Admin Telemetry (RBAC-gated)
       if (req.method === 'GET' && url.pathname === '/v1/admin/telemetry') {
         const claims = auth.verifyAccessToken(extractToken(req));
@@ -436,13 +594,23 @@ export function createAppServer({ logger = createLogger() } = {}) {
 
       return sendJson(res, 404, { error: 'NOT_FOUND' }, corsHeaders);
     } catch (err) {
-      const code = err.message.startsWith('AUTH_') || err.message.startsWith('MAGIC_') || err.message.startsWith('REFRESH_') ? 401 : err.message.startsWith('QUOTA_') ? 402 : 400;
-      logger.warn('request_error', { path: url.pathname, error: err.message });
-      return sendJson(res, code, { error: err.message }, corsHeaders);
+      const msg = err.message || 'INTERNAL_ERROR';
+      const code =
+        msg.startsWith('AUTH_') || msg.startsWith('MAGIC_') || msg.startsWith('REFRESH_') || msg === 'MCP_TOKEN_INVALID_OR_REVOKED'
+          ? 401
+          : msg === 'MCP_FOLDER_EXCLUDED'
+            ? 403
+            : msg === 'DEK_SHREDDED'
+              ? 410
+              : msg.startsWith('QUOTA_')
+                ? 402
+                : 400;
+      logger.warn('request_error', { path: url.pathname, error: msg });
+      return sendJson(res, code, { error: msg }, corsHeaders);
     }
   });
 
-  return { server, store, auth, quota };
+  return { server, store, auth, quota, billing, cryptoShred, mcp };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

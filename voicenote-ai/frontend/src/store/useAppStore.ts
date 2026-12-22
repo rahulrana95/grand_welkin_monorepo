@@ -18,6 +18,7 @@ interface AppStore {
   setLocale: (loc: LocaleCode) => void;
   setView: (view: ViewMode) => void;
   setSession: (token: string, email: string, isFirstTime: boolean) => void;
+  clearAuth: () => void;
   finishOnboarding: () => void;
   setActiveNoteId: (id: string) => void;
   toggleRecording: () => void;
@@ -43,6 +44,7 @@ export const useAppStore = create<AppStore>((set) => ({
   setView: (view) => set({ view }),
   setSession: (token, userEmail, isFirstTime) =>
     set({ token, userEmail, needsOnboarding: isFirstTime }),
+  clearAuth: () => set({ token: null, userEmail: null, needsOnboarding: false, activeNoteId: null }),
   finishOnboarding: () => set({ needsOnboarding: false }),
   setActiveNoteId: (activeNoteId) => set({ activeNoteId }),
   toggleRecording: () => set((s) => ({ recording: !s.recording })),
