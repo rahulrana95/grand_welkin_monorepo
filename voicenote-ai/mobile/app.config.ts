@@ -40,9 +40,13 @@ export default {
       ],
     },
     extra: {
+      eas: {
+        projectId: 'a9863155-fa5d-4165-a7ca-a114344ca90c',
+      },
       apiUrl:
         process.env.EXPO_PUBLIC_API_URL ||
         'https://voicenote-api-258401284210.asia-southeast1.run.app',
     },
+    owner: 'rahulrana95',
   },
 };
