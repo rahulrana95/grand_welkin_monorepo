@@ -32,5 +32,11 @@
     "@types/react": "~18.3.12",
     "babel-preset-expo": "~12.0.0",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "metro": "0.81.0",
+    "metro-config": "0.81.0",
+    "metro-resolver": "0.81.0",
+    "metro-runtime": "0.81.0"
   }
 }
