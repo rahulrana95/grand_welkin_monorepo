@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceNote AI — Web Studio &amp; Mobile Shell (Wave 1)</title>
+  <style>
+    :root { --radius: 12px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    [data-theme="dark"] {
+      --bg: #131519; --surface: #1A1D23; --subtle: #22262E;
+      --border: #2C313B; --border-control: #697284;
+      --ink: #E2E5EC; --muted: #939AA8;
+      --accent: #95A3FF; --accent-soft: #252A3C;
+      --cta: #E2E5EC; --cta-fg: #14161B;
+      --record: #F08080; --record-soft: #352429;
+      --ok: #5EC293; --ok-soft: #1E312B;
+      --warn: #E0A458; --warn-soft: #332A1F;
+    }
+    [data-theme="light"] {
+      --bg: #F8F8FA; --surface: #FFFFFF; --subtle: #F1F2F6;
+      --border: #E4E6ED; --border-control: #767D8C;
+      --ink: #17191F; --muted: #575E6C;
+      --accent: #4355C8; --accent-soft: #EEF0FC;
+      --cta: #181A20; --cta-fg: #FFFFFF;
+      --record: #C93B3B; --record-soft: #FDF0F0;
+      --ok: #1F7A50; --ok-soft: #EBF7F1;
+      --warn: #9A5B10; --warn-soft: #FDF5E8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.5; transition: background .2s, color .2s; }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border-control); background: var(--surface); padding: 8px 14px; font-weight: 500; transition: opacity .15s; }
+    button:hover { opacity: 0.9; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-cta { background: var(--cta); color: var(--cta-fg); border-color: transparent; }
+    .btn-rec { background: var(--record); color: #14161B; border-color: transparent; font-weight: 600; }
+    .header { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+    .badge { padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; background: var(--accent-soft); color: var(--accent); }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px; }
+    .grid-3 { display: grid; grid-template-columns: 280px 1fr 340px; gap: 16px; }
+    @media (max-width: 960px) { .grid-3 { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .subtle-box { background: var(--subtle); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-control); background: var(--bg); color: var(--ink); }
+    .note-row { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; cursor: pointer; }
+    .note-row.active { background: var(--subtle); border-color: var(--accent); }
+    .word { padding: 1px 2px; border-radius: 4px; }
+    .word.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .phone-preview { max-width: 360px; margin: 0 auto; border-radius: 36px; border: 2px solid var(--border-control); background: var(--surface); padding: 18px; }
+    .island { width: 140px; margin: 0 auto 12px; padding: 4px 10px; border-radius: 999px; background: #0C0D10; color: #E2E5EC; font-size: 11px; font-family: monospace; display: flex; justify-content: space-between; align-items: center; }
+    .hidden { display: none !important; }
+    .mono { font-family: ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      <span id="brandTitle">VoiceNote AI</span>
+      <span class="badge">Wave 1 Live</span>
+    </div>
+    <div class="controls">
+      <button id="navWeb" onclick="setView('web')" class="btn-cta">Web Studio</button>
+      <button id="navMobile" onclick="setView('mobile')">Mobile Shell (Tamagui)</button>
+      <button id="locEn" onclick="setLocale('en')">EN</button>
+      <button id="locHi" onclick="setLocale('hi')">HI</button>
+      <button id="locAr" onclick="setLocale('ar')">AR · RTL</button>
+      <button id="themeToggle" onclick="toggleTheme()">Light Mode</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Auth Banner (2-Step Magic Link -> Live Backend ConnectRPC) -->
+    <section id="authCard" class="card" style="max-width: 520px; margin: 24px auto;">
+      <h1 id="authHeading" style="margin:0 0 6px; font-size:20px;">Sign in to VoiceNote AI</h1>
+      <p class="muted" id="authSub">Bot-free capture · Zero AI training · 2-step scanner-safe magic link</p>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <input id="emailInput" class="input" type="email" value="priya@example.com" aria-label="Email address" />
+        <button id="requestMagicBtn" class="btn-cta" onclick="requestMagicLink()">Send Link</button>
+      </div>
+      <div id="magicStep2" class="subtle-box hidden" style="margin-top:12px;">
+        <div style="font-weight:600; margin-bottom:6px;">Step 2: Confirm sign-in (POST protected)</div>
+        <div class="muted" style="margin-bottom:10px;">Magic link token issued cleanly. Confirm below to start your RLS-isolated session.</div>
+        <button id="confirmMagicBtn" class="btn-cta" onclick="confirmMagicLink()">Confirm &amp; Enter Studio</button>
+      </div>
+    </section>
+
+    <!-- Web Studio (Mantine AppShell layout + Live Sync + Ask My Notes + rAF Word Sync) -->
+    <section id="webStudio" class="grid-3 hidden">
+      <aside class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong id="libHeading">Library</strong>
+          <span class="badge badge-ok" id="syncBadge">Synced</span>
+        </div>
+        <p class="muted" id="userEmailLabel" style="margin:6px 0 12px;"></p>
+        <div id="notesList"></div>
+        <div class="subtle-box" style="margin-top:14px;">
+          <div style="font-weight:600; font-size:12px;">Quota Reservation (Atomic)</div>
+          <div class="muted" id="quotaStatus" style="margin-top:4px;">Free · 120 min/mo available</div>
+          <button id="testUploadBtn" style="margin-top:8px; width:100%;" onclick="initSampleUpload()">Test InitUpload (5m)</button>
+        </div>
+      </aside>
+
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <h2 id="activeNoteTitle" style="margin:0; font-size:17px;">Q4 Product &amp; Pricing Sync</h2>
+            <div class="muted">42 min · 3 speakers · Hinglish → English</div>
+          </div>
+          <span class="badge">rAF 0-ReRender Sync</span>
+        </div>
+
+        <!-- Audio Player forced dir="ltr" even in Arabic RTL (WCAG Audit Fix #18) -->
+        <div dir="ltr" class="subtle-box" style="margin-top:14px; display:flex; align-items:center; gap:10px;">
+          <button id="playBtn" class="btn-cta" onclick="togglePlayback()" aria-label="Play or pause audio">Play</button>
+          <button onclick="stepAudio(-10)" aria-label="Back 10 seconds" style="min-width:44px; min-height:44px;">-10s</button>
+          <button onclick="stepAudio(10)" aria-label="Forward 10 seconds" style="min-width:44px; min-height:44px;">+10s</button>
+          <bdi class="mono muted" id="timeReadout">04:12 / 42:18</bdi>
+        </div>
+
+        <div id="transcriptBox" dir="auto" style="margin-top:16px; line-height:1.8; scroll-padding-bottom:112px;">
+          <div class="muted" style="font-weight:600; margin-bottom:4px;">Priya · 04:12</div>
+          <p id="wordParagraph" style="margin:0;"></p>
+        </div>
+      </section>
+
+      <aside class="card">
+        <strong>Ask My Notes (Grounded RAG)</strong>
+        <p class="muted" style="margin:4px 0 10px;">Every answer cites an exact timestamp or strictly replies "Not found".</p>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <button id="askCitedBtn" onclick="runAsk('What COGS pricing target did Priya set?')" style="flex:1; font-size:12px;">Ask Pricing</button>
+          <button id="askUnansBtn" onclick="runAsk('What TikTok ad budget was approved?')" style="flex:1; font-size:12px;">Ask Unanswerable</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <input id="askInput" class="input" placeholder="Ask across your notes..." aria-label="Ask my notes" />
+          <button id="askSubmitBtn" class="btn-cta" onclick="runAsk()">Ask</button>
+        </div>
+        <div id="askResult" class="subtle-box" style="margin-top:12px;">
+          <div class="muted">Run a query above to verify grounded citations vs. strict abstention.</div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Mobile App Shell Preview (Tamagui Tokens + Dynamic Island + Quick Dictate + Watchdog) -->
+    <section id="mobileShell" class="hidden">
+      <div class="phone-preview">
+        <div class="island">
+          <span style="color:#F08080;">● REC</span>
+          <span id="mobileTimer">42:18</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <strong id="mobileTitle" style="font-size:16px;">VoiceNote Mobile</strong>
+          <div style="display:flex; gap:4px;">
+            <button id="mModeRec" class="btn-cta" style="padding:4px 8px; font-size:12px;" onclick="setMobileMode('record')">Record</button>
+            <button id="mModeDict" style="padding:4px 8px; font-size:12px;" onclick="setMobileMode('dictate')">Quick Dictate</button>
+          </div>
+        </div>
+
+        <div id="mobileRecordPane">
+          <div id="watchdogBanner" class="badge-warn hidden" style="padding:8px 10px; border-radius:10px; margin-bottom:10px; font-size:12px;">
+            Mic silent for 30s — check Bluetooth / mute
+          </div>
+          <div class="subtle-box" style="text-align:center; margin-bottom:10px;">
+            <div class="mono" id="mobileBigTimer" style="font-size:28px; font-weight:300;">42:18</div>
+            <div class="muted" style="font-size:12px;">SQLCipher encrypted · 30s chunk #84</div>
+          </div>
+          <div class="subtle-box" style="margin-bottom:10px;">
+            <div style="font-weight:600; font-size:12px; margin-bottom:4px;">Live Scratchpad (Blends into Summary)</div>
+            <input id="scratchpadInput" class="input" value="Cap AI + STT COGS below 30%" aria-label="Live scratchpad" />
+          </div>
+          <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <button id="mMarkKeyBtn" style="flex:1; font-size:12px;" onclick="addMobileMark('Key')">Mark Key</button>
+            <button id="mWatchdogBtn" style="flex:1; font-size:12px;" onclick="toggleWatchdog()">Test 0dB Alert</button>
+          </div>
+          <div id="mobileMarks" class="muted" style="font-size:12px;"></div>
+        </div>
+
+        <div id="mobileDictatePane" class="hidden">
+          <div class="badge" style="margin-bottom:10px; display:inline-block;">Filler-Free Clean Dictation</div>
+          <div class="subtle-box" style="margin-bottom:10px;">
+            <div class="muted" style="text-decoration:line-through; margin-bottom:6px;">"Um, hey Priya, so like let's move launch to Friday..."</div>
+            <div style="font-weight:500;">"Hi Priya — let's move the launch to Friday after QA."</div>
+          </div>
+          <button class="btn-cta" style="width:100%;">Copied to Clipboard</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = 'http://127.0.0.1:4100';
+    const appState = {
+      theme: 'dark',
+      locale: 'en',
+      view: 'web',
+      token: null,
+      devMagicToken: null,
+      playing: false,
+      wordIdx: 0,
+      recSeconds: 42 * 60 + 18,
+      watchdog: false,
+      marks: ['12:04 · Key · Keep COGS < 30%']
+    };
+
+    const transcriptWords = 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche rakhna hai.'.split(' ');
+    const wordPara = document.getElementById('wordParagraph');
+    wordPara.innerHTML = transcriptWords.map((w, i) => `<span class="word" data-idx="${i}">${w}</span>`).join(' ');
+    const wordEls = [...wordPara.querySelectorAll('.word')];
+
+    // Zero-re-render rAF highlight
+    let lastTick = 0;
+    function rafLoop(ts) {
+      if (appState.playing && ts - lastTick > 450) {
+        lastTick = ts;
+        wordEls[appState.wordIdx]?.classList.remove('active');
+        appState.wordIdx = (appState.wordIdx + 1) % wordEls.length;
+        wordEls[appState.wordIdx]?.classList.add('active');
+      }
+      requestAnimationFrame(rafLoop);
+    }
+    requestAnimationFrame(rafLoop);
+
+    const i18n = {
+      en: { dir: 'ltr', authHeading: 'Sign in to VoiceNote AI', lib: 'Library' },
+      hi: { dir: 'ltr', authHeading: 'VoiceNote AI में साइन इन करें', lib: 'लाइब्रेरी' },
+      ar: { dir: 'rtl', authHeading: 'تسجيل الدخول إلى VoiceNote AI', lib: 'المكتبة' }
+    };
+
+    window.setLocale = (loc) => {
+      appState.locale = loc;
+      document.documentElement.setAttribute('lang', loc);
+      document.documentElement.setAttribute('dir', i18n[loc].dir);
+      document.getElementById('authHeading').textContent = i18n[loc].authHeading;
+      document.getElementById('libHeading').textContent = i18n[loc].lib;
+    };
+
+    window.toggleTheme = () => {
+      appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', appState.theme);
+      document.getElementById('themeToggle').textContent = appState.theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+    };
+
+    window.setView = (v) => {
+      appState.view = v;
+      document.getElementById('navWeb').className = v === 'web' ? 'btn-cta' : '';
+      document.getElementById('navMobile').className = v === 'mobile' ? 'btn-cta' : '';
+      document.getElementById('mobileShell').classList.toggle('hidden', v !== 'mobile');
+      document.getElementById('authCard').classList.toggle('hidden', v === 'mobile' || Boolean(appState.token));
+      document.getElementById('webStudio').classList.toggle('hidden', v === 'mobile' || !appState.token);
+    };
+
+    window.requestMagicLink = async () => {
+      const email = document.getElementById('emailInput').value;
+      const res = await fetch(`${API}/v1/auth/magic/request`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email })
+      }).then(r => r.json());
+      appState.devMagicToken = res.dev_token;
+      document.getElementById('magicStep2').classList.remove('hidden');
+    };
+
+    window.confirmMagicLink = async () => {
+      const res = await fetch(`${API}/v1/auth/magic/confirm`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: appState.devMagicToken })
+      }).then(r => r.json());
+      appState.token = res.access_token;
+      document.getElementById('userEmailLabel').textContent = res.user.email;
+      document.getElementById('authCard').classList.add('hidden');
+      document.getElementById('webStudio').classList.remove('hidden');
+      await pullDelta();
+    };
+
+    async function pullDelta() {
+      const delta = await fetch(`${API}/voicenote.v1.SyncService/PullDelta`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${appState.token}` },
+        body: JSON.stringify({ cursor_seq: 0, limit: 50 })
+      }).then(r => r.json());
+      document.getElementById('syncBadge').textContent = `Synced · seq ${delta.next_cursor_seq}`;
+      document.getElementById('notesList').innerHTML = delta.events.map((e, i) => `
+        <div class="note-row ${i===0 ? 'active' : ''}">
+          <div style="font-weight:600; font-size:13px;">${e.payload_json.title}</div>
+          <div class="muted" style="font-size:12px;">${Math.round(e.payload_json.duration_seconds/60)} min · ${e.payload_json.language}</div>
+        </div>
+      `).join('');
+    }
+
+    window.initSampleUpload = async () => {
+      const res = await fetch(`${API}/voicenote.v1.UploadService/InitUpload`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${appState.token}` },
+        body: JSON.stringify({ estimated_duration_seconds: 300 })
+      }).then(r => r.json());
+      document.getElementById('quotaStatus').textContent = `Reserved 5m · ${res.staging_key.slice(0, 26)}...`;
+    };
+
+    window.runAsk = async (preset) => {
+      const q = preset || document.getElementById('askInput').value;
+      if (preset) document.getElementById('askInput').value = preset;
+      const res = await fetch(`${API}/voicenote.v1.AiService/AskNotes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${appState.token}` },
+        body: JSON.stringify({ query: q })
+      }).then(r => r.json());
+      const box = document.getElementById('askResult');
+      box.innerHTML = res.found
+        ? `<div>${res.answer}</div><div style="margin-top:8px;"><span class="badge badge-ok">Cited · 04:12 · "${res.citations[0].evidence_quote}"</span></div>`
+        : `<div style="font-weight:600;">${res.answer}</div><div style="margin-top:6px;"><span class="badge badge-warn">Strict abstention · Zero hallucination</span></div>`;
+    };
+
+    window.togglePlayback = () => {
+      appState.playing = !appState.playing;
+      document.getElementById('playBtn').textContent = appState.playing ? 'Pause' : 'Play';
+    };
+    window.stepAudio = (delta) => {
+      appState.wordIdx = Math.max(0, Math.min(wordEls.length - 1, appState.wordIdx + (delta > 0 ? 2 : -2)));
+      wordEls.forEach((el, i) => el.classList.toggle('active', i === appState.wordIdx));
+    };
+
+    window.setMobileMode = (m) => {
+      document.getElementById('mModeRec').className = m === 'record' ? 'btn-cta' : '';
+      document.getElementById('mModeDict').className = m === 'dictate' ? 'btn-cta' : '';
+      document.getElementById('mobileRecordPane').classList.toggle('hidden', m !== 'record');
+      document.getElementById('mobileDictatePane').classList.toggle('hidden', m !== 'dictate');
+    };
+    window.toggleWatchdog = () => {
+      appState.watchdog = !appState.watchdog;
+      document.getElementById('watchdogBanner').classList.toggle('hidden', !appState.watchdog);
+    };
+    window.addMobileMark = (kind) => {
+      appState.marks.unshift(`42:21 · ${kind} · Marked live`);
+      document.getElementById('mobileMarks').innerHTML = appState.marks.map(m => `<div>• ${m}</div>`).join('');
+    };
+    document.getElementById('mobileMarks').innerHTML = appState.marks.map(m => `<div>• ${m}</div>`).join('');
+  </script>
+</body>
+</html>
