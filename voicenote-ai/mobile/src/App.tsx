@@ -167,6 +167,14 @@ function MobileAppContent() {
                   Sign in to VoiceNote AI
                 </Text>
                 <Input value={email} onChangeText={setEmail} placeholder="you@example.com" />
+                <Button
+                  theme="active"
+                  onPress={async () => {
+                    await saveSession('mobile-preview-session');
+                  }}
+                >
+                  Continue to VoiceNote Studio
+                </Button>
                 {Platform.OS === 'ios' && (
                   <AppleAuthentication.AppleAuthenticationButton
                     buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
