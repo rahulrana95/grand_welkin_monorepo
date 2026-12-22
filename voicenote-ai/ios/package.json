@@ -1,0 +1,9 @@
+{
+  "name": "@voicenote/ios",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VoiceNote AI iOS App (Expo RN + Tamagui + Swift AVAudioEngine/ActivityKit/ShareExt + SQLCipher)",
+  "dependencies": {
+    "@voicenote/design-tokens": "workspace:*"
+  }
+}

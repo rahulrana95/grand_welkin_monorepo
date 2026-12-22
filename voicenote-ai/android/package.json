@@ -1,0 +1,9 @@
+{
+  "name": "@voicenote/android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VoiceNote AI Android App (Expo RN + Tamagui + Kotlin AudioRecord/MediaCodec/WorkManager/QuickTile + SQLCipher)",
+  "dependencies": {
+    "@voicenote/design-tokens": "workspace:*"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@voicenote/admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VoiceNote AI Isolated Admin Portal (Mantine + FIDO2/WebAuthn + AI Quality/COGS + WORM Audit)",
+  "scripts": {
+    "dev": "next dev --turbopack -p 3101",
+    "build": "next build",
+    "start": "next start -p 3101"
+  },
+  "dependencies": {
+    "@voicenote/design-tokens": "workspace:*"
+  }
+}

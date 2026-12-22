@@ -1,0 +1,21 @@
+# VoiceNote AI — Root Bazel aggregator for the voicenote-ai product workspace.
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "docs",
+    srcs = glob(["docs/**"]),
+)
+
+filegroup(
+    name = "all_packages",
+    srcs = [
+        "//proto/voicenote/v1:voicenote_proto",
+        "//voicenote-ai/packages/design-tokens:design_tokens_srcs",
+        "//voicenote-ai/backend:srcs",
+        "//voicenote-ai/frontend:srcs",
+        "//voicenote-ai/admin:srcs",
+        "//voicenote-ai/ios:srcs",
+        "//voicenote-ai/android:srcs",
+    ],
+)
