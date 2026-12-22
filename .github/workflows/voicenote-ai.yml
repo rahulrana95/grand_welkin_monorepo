@@ -1,0 +1,26 @@
+name: VoiceNote AI (CI)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "voicenote-ai/**"
+      - "proto/voicenote/**"
+      - ".github/workflows/voicenote-ai.yml"
+  pull_request:
+    paths:
+      - "voicenote-ai/**"
+      - "proto/voicenote/**"
+      - ".github/workflows/voicenote-ai.yml"
+
+jobs:
+  design-tokens-wcag:
+    name: Design Tokens & WCAG 2.2 Contrast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run WCAG 2.2 AA/AAA contrast & adapter tests
+        run: node --test voicenote-ai/packages/design-tokens/src/tokens.test.mjs

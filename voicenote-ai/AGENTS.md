@@ -29,6 +29,7 @@ This file governs all AI coding agents and engineers working inside [`voicenote-
 2. `buf lint` & `buf breaking` (when `proto/` changes).
 3. Playwright Web/A11y/CWV E2E & Maestro Mobile E2E suites for affected journeys.
 4. AI Eval Gate (`eval/`) whenever prompts, schemas, or STT/LLM adapters change.
+5. **End-of-Wave Video Walkthrough:** After completing each wave, produce a slow-paced, human-speed `.mp4` walkthrough video covering all newly built features and edge cases with natural spoken audio narration (Playwright + `ffmpeg` + neural TTS for Web/Admin/Mobile-viewport; Maestro + `xcrun simctl` / `adb screenrecord` scripts for native device runs).
 
 ## 5. Project Skills
 Load the relevant skill under `.claude/skills/` before editing:
