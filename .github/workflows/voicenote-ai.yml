@@ -33,5 +33,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run Wave 1 + Wave 2 backend security & contract suites
-        run: node --test voicenote-ai/backend/src/wave1.test.mjs voicenote-ai/backend/src/wave2.test.mjs
+      - name: Run Wave 1 + Wave 2 + Wave 3 backend security, AI & contract suites
+        run: node --test voicenote-ai/backend/src/wave1.test.mjs voicenote-ai/backend/src/wave2.test.mjs voicenote-ai/backend/src/wave3.test.mjs
