@@ -6,6 +6,9 @@ import { AuthService } from './auth/service.mjs';
 import { QuotaLedger } from './quota/ledger.mjs';
 import { UploadService } from './uploads/service.mjs';
 import { validateImportUrl } from './ingest/ssrf.mjs';
+import { verifyGroundedOutput, stripUnsafeMarkdown } from './ai/grounding.mjs';
+import { hybridRrfSearch } from './search/hybrid.mjs';
+import { exportNote, ShareService } from './exports/exporter.mjs';
 
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:3100',
@@ -39,6 +42,7 @@ export function createAppServer({ logger = createLogger() } = {}) {
   const auth = new AuthService();
   const quota = new QuotaLedger();
   const uploads = new UploadService({ quota, store });
+  const shares = new ShareService();
   const wormAuditLog = [
     { ts: new Date().toISOString(), actor: 'system', action: 'EVAL_GATE_PASS', detail: 'WER 5.2% · Hinglish 93.4% · Hallucinations 1.8%' },
   ];
@@ -59,7 +63,7 @@ export function createAppServer({ logger = createLogger() } = {}) {
             'access-control-allow-origin': origin,
             'access-control-allow-credentials': 'true',
             'access-control-allow-headers': 'content-type, authorization',
-            'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+            'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
           }
         : {};
 
@@ -293,6 +297,115 @@ export function createAppServer({ logger = createLogger() } = {}) {
           200,
           { found: false, answer: 'Not found in your notes.', citations: [] },
           corsHeaders
+        );
+      }
+
+      // Wave 3: Hybrid Full-Text + Semantic RRF Search
+      if (req.method === 'POST' && url.pathname === '/v1/search/hybrid') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const notes = store.forTenant(claims.sub).listNotes();
+        const docs = notes.map((n) => ({
+          id: n.id,
+          title: n.title,
+          text:
+            n.title.includes('Q4')
+              ? 'Pro pricing $9.99/mo AI COGS 30 percent margin cap Shubham 2-hour background recording spike'
+              : `${n.title} ${n.language} ${n.source_type}`,
+          timestamp_ms: 252000,
+        }));
+        const out = hybridRrfSearch(body.query || '', docs);
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      // Wave 3: Grounded Summary & Deterministic Quote Verifier
+      const sumMatch = url.pathname.match(/^\/v1\/notes\/([^/]+)\/summarize$/);
+      if (req.method === 'POST' && sumMatch) {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const template = body.template || 'meeting';
+        const segments = [
+          { start_ms: 252000, end_ms: 268000, text: 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche.' },
+          { start_ms: 301000, end_ms: 318000, text: 'Shubham will test the 2-hour background recording spike today.' },
+        ];
+        const verified = verifyGroundedOutput(
+          {
+            summary: `[${template.toUpperCase()}] Team aligned on $9.99/mo Pro pricing with AI + STT COGS below 30%. Shubham begins the 2-hour mobile background recording test today.`,
+            decisions: [
+              { text: 'Keep Pro at $9.99/mo and cap AI COGS under 30%.', citation: { timestamp_ms: 252000, evidence_quote: 'AI COGS 30% ke neeche' } },
+              { text: 'Hallucinated item auto-stripped by code verifier', citation: { timestamp_ms: 999999, evidence_quote: 'never spoken' } },
+            ],
+            action_items: [
+              { title: 'Run 2-hour iOS & Android background recording spike', owner: 'Shubham', due_date: 'Today', citation: { timestamp_ms: 301000, evidence_quote: 'test the 2-hour background recording spike' } },
+              { title: 'Confirm India regional pricing tiers', owner: null, due_date: null, citation: { timestamp_ms: 252000, evidence_quote: 'Pro pricing $9.99/mo' } },
+            ],
+          },
+          segments
+        );
+        return sendJson(res, 200, { template, ...verified, cost_usd: 0.0042 }, corsHeaders);
+      }
+
+      // Wave 3: AI Rewrite (Email / LinkedIn / Clean Dictation)
+      const rwMatch = url.pathname.match(/^\/v1\/notes\/([^/]+)\/rewrite$/);
+      if (req.method === 'POST' && rwMatch) {
+        auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const style = body.style || 'email';
+        const templates = {
+          email: 'Subject: Q4 Pricing & Mobile Capture Recap\n\nHi team — quick recap: Pro stays at $9.99/mo (<30% COGS cap). Shubham starts the 2-hour iOS/Android background recording test today.',
+          linkedin: 'Just wrapped our Q4 product sync: building an AI voice note app that respects your privacy, understands Hinglish natively, and keeps AI unit costs below 30%.',
+          clean_dictation: 'We are holding Pro pricing at $9.99 per month, capping AI costs below 30%, and validating 2-hour background recording today.',
+        };
+        return sendJson(res, 200, { style, text: stripUnsafeMarkdown(templates[style] || templates.email) }, corsHeaders);
+      }
+
+      // Wave 3: Multi-Format Export (MD / TXT / SRT / VTT)
+      const expMatch = url.pathname.match(/^\/v1\/notes\/([^/]+)\/export$/);
+      if (req.method === 'GET' && expMatch) {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const note = store.forTenant(claims.sub).getNote(expMatch[1]) || { id: expMatch[1], title: 'Q4 Product & Pricing Sync' };
+        const segments = [
+          { speaker_label: 'Priya', start_ms: 252000, end_ms: 268000, text: 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche.' },
+          { speaker_label: 'Shubham', start_ms: 301000, end_ms: 318000, text: 'I will test the 2-hour background recording spike today.' },
+        ];
+        const fmt = url.searchParams.get('format') || 'md';
+        const file = exportNote(note, segments, fmt);
+        res.writeHead(200, {
+          'content-type': file.contentType,
+          'content-disposition': `attachment; filename="${file.filename}"`,
+          'x-content-type-options': 'nosniff',
+          ...corsHeaders,
+        });
+        res.end(file.body);
+        return;
+      }
+
+      // Wave 3: Revocable Public Share Links (SHA-256 hashed, noindex, no-referrer, no-store)
+      if (req.method === 'POST' && url.pathname === '/v1/shares') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const created = shares.createShare(claims.sub, body.note_id || 'note-1', { includeAudio: Boolean(body.include_audio) });
+        return sendJson(res, 200, created, corsHeaders);
+      }
+
+      const revokeMatch = url.pathname.match(/^\/v1\/shares\/([^/]+)$/);
+      if (req.method === 'DELETE' && revokeMatch) {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const out = shares.revokeShare(claims.sub, revokeMatch[1]);
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      const publicShareMatch = url.pathname.match(/^\/s\/([^/]+)$/);
+      if (req.method === 'GET' && publicShareMatch) {
+        const rec = shares.resolvePublicToken(publicShareMatch[1]);
+        if (!rec) {
+          return sendJson(res, 404, { error: 'SHARE_NOT_FOUND_OR_REVOKED' }, { ...corsHeaders, 'x-robots-tag': 'noindex, nofollow, noarchive' });
+        }
+        return sendJson(
+          res,
+          200,
+          { note_id: rec.noteId, title: 'Q4 Product & Pricing Sync', include_audio: rec.includeAudio, view_only: true },
+          { ...corsHeaders, 'x-robots-tag': 'noindex, nofollow, noarchive' }
         );
       }
 

@@ -38,6 +38,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { useAppStore, type LocaleCode } from '@/store/useAppStore';
+import { Wave3AssistantPanel } from '@/components/Wave3AssistantPanel';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4100';
 
@@ -781,85 +782,8 @@ export default function HomePage() {
               </Stack>
             </Card>
 
-            {/* Column 3: Grounded Ask My Notes RAG */}
-            <Card withBorder radius="lg" p="md">
-              <Stack gap="sm">
-                <Group gap={6}>
-                  <Sparkles size={15} />
-                  <Text fw={600}>Ask My Notes (Grounded RAG)</Text>
-                </Group>
-                <Text size="xs" c="dimmed">
-                  Every answer cites an exact timestamp or strictly replies &quot;Not found&quot;.
-                </Text>
-                <Group grow>
-                  <Button
-                    id="askCitedBtn"
-                    size="xs"
-                    variant="default"
-                    onClick={() => {
-                      const q = 'What COGS pricing target did Priya set?';
-                      setAskQuery(q);
-                      askMutation.mutate(q);
-                    }}
-                  >
-                    Ask Pricing
-                  </Button>
-                  <Button
-                    id="askUnansBtn"
-                    size="xs"
-                    variant="default"
-                    onClick={() => {
-                      const q = 'What TikTok ad budget was approved?';
-                      setAskQuery(q);
-                      askMutation.mutate(q);
-                    }}
-                  >
-                    Ask Unanswerable
-                  </Button>
-                </Group>
-                <Group gap="xs">
-                  <TextInput
-                    id="askInput"
-                    size="xs"
-                    style={{ flex: 1 }}
-                    placeholder="Ask across all synced notes..."
-                    value={askQuery}
-                    onChange={(e) => setAskQuery(e.currentTarget.value)}
-                  />
-                  <Button
-                    id="askSubmitBtn"
-                    size="xs"
-                    loading={askMutation.isPending}
-                    onClick={() => askMutation.mutate(askQuery)}
-                  >
-                    Ask
-                  </Button>
-                </Group>
-                <Paper id="askResultBox" withBorder radius="md" p="sm">
-                  {!askResult ? (
-                    <Text size="xs" c="dimmed">
-                      Click a sample question to verify grounded citations vs. strict abstention.
-                    </Text>
-                  ) : askResult.found ? (
-                    <Stack gap="xs">
-                      <Text size="sm">{askResult.answer}</Text>
-                      <Badge color="teal" variant="light">
-                        Cited · 04:12 · &quot;{askResult.citations[0]?.evidence_quote}&quot;
-                      </Badge>
-                    </Stack>
-                  ) : (
-                    <Stack gap="xs">
-                      <Text size="sm" fw={600}>
-                        {askResult.answer}
-                      </Text>
-                      <Badge color="orange" variant="light">
-                        Strict abstention · Zero hallucination
-                      </Badge>
-                    </Stack>
-                  )}
-                </Paper>
-              </Stack>
-            </Card>
+            {/* Column 3: Wave 3 AI Pipeline, Hybrid Search, Export & Revocable Share */}
+            <Wave3AssistantPanel token={store.token} noteId={notes[0]?.id || 'note-1'} />
           </SimpleGrid>
         )}
       </AppShell.Main>
