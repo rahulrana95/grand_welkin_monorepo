@@ -19,6 +19,11 @@ function formatVttTime(ms) {
   return formatSrtTime(ms).replace(',', '.');
 }
 
+function safeFilename(id, ext) {
+  const clean = String(id || 'note').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'note';
+  return `${clean}.${ext}`;
+}
+
 export function exportNote(note, segments, format = 'md') {
   const fmt = String(format || 'md').toLowerCase();
   const title = stripUnsafeMarkdown(note.title || 'Untitled Note');
@@ -28,21 +33,21 @@ export function exportNote(note, segments, format = 'md') {
     for (const s of segments) {
       lines.push(`[${formatVttTime(s.start_ms)}] ${s.speaker_label}: ${stripUnsafeMarkdown(s.text)}`);
     }
-    return { contentType: 'text/plain; charset=utf-8', filename: `${note.id}.txt`, body: lines.join('\n') };
+    return { contentType: 'text/plain; charset=utf-8', filename: safeFilename(note.id, 'txt'), body: lines.join('\n') };
   }
 
   if (fmt === 'srt') {
     const blocks = segments.map(
       (s, i) => `${i + 1}\n${formatSrtTime(s.start_ms)} --> ${formatSrtTime(s.end_ms)}\n${s.speaker_label}: ${stripUnsafeMarkdown(s.text)}`
     );
-    return { contentType: 'application/x-subrip; charset=utf-8', filename: `${note.id}.srt`, body: blocks.join('\n\n') + '\n' };
+    return { contentType: 'application/x-subrip; charset=utf-8', filename: safeFilename(note.id, 'srt'), body: blocks.join('\n\n') + '\n' };
   }
 
   if (fmt === 'vtt') {
     const blocks = segments.map(
       (s) => `${formatVttTime(s.start_ms)} --> ${formatVttTime(s.end_ms)}\n${s.speaker_label}: ${stripUnsafeMarkdown(s.text)}`
     );
-    return { contentType: 'text/vtt; charset=utf-8', filename: `${note.id}.vtt`, body: `WEBVTT\n\n${blocks.join('\n\n')}\n` };
+    return { contentType: 'text/vtt; charset=utf-8', filename: safeFilename(note.id, 'vtt'), body: `WEBVTT\n\n${blocks.join('\n\n')}\n` };
   }
 
   // Default: sanitized Markdown
@@ -52,7 +57,7 @@ export function exportNote(note, segments, format = 'md') {
     '## Transcript',
     ...segments.map((s) => `- **${s.speaker_label}** (\`${formatVttTime(s.start_ms)}\`): ${stripUnsafeMarkdown(s.text)}`),
   ].join('\n');
-  return { contentType: 'text/markdown; charset=utf-8', filename: `${note.id}.md`, body: md };
+  return { contentType: 'text/markdown; charset=utf-8', filename: safeFilename(note.id, 'md'), body: md };
 }
 
 export class ShareService {
@@ -88,6 +93,15 @@ export class ShareService {
     if (!rec || rec.userId !== userId) throw new Error('SHARE_NOT_FOUND');
     rec.revokedAt = Date.now();
     return { share_id: shareId, revoked: true };
+  }
+
+  revokeAllForUser(userId) {
+    const now = Date.now();
+    for (const rec of this.byId.values()) {
+      if (rec.userId === userId && rec.revokedAt === null) {
+        rec.revokedAt = now;
+      }
+    }
   }
 
   resolvePublicToken(rawToken) {

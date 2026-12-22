@@ -242,10 +242,11 @@ export default function HomePage() {
         }
 
         if (!accessToken) {
+          const idToken = await fbUser.getIdToken();
           const exRes = await fetch(`${API}/v1/auth/oauth/google`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ email: fbUser.email, email_verified: true }),
+            body: JSON.stringify({ firebase_id_token: idToken }),
           });
           if (exRes.ok) {
             const exData = await exRes.json();
@@ -271,11 +272,13 @@ export default function HomePage() {
       const isLocalE2e = typeof window !== 'undefined' && window.location.hostname === '127.0.0.1';
       let verifiedEmail = email;
       let verifiedUid: string | null = null;
+      let firebaseIdToken: string | null = null;
       let fbFirstTime: boolean | null = null;
 
       if (!isLocalE2e) {
         const fbUser = await signInWithFirebaseGoogle();
         if (!fbUser || !fbUser.email) throw new Error('GOOGLE_SIGNIN_CANCELLED');
+        firebaseIdToken = await fbUser.getIdToken();
         verifiedEmail = fbUser.email;
         verifiedUid = fbUser.uid;
         setFirebaseUid(fbUser.uid);
@@ -286,9 +289,14 @@ export default function HomePage() {
       const res = await fetch(`${API}/v1/auth/oauth/google`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: verifiedEmail, email_verified: true }),
+        body: JSON.stringify(
+          firebaseIdToken
+            ? { firebase_id_token: firebaseIdToken }
+            : { email: verifiedEmail, email_verified: true }
+        ),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'GOOGLE_LOGIN_FAILED');
       touchSlidingSession({
         email: data.user.email,
         uid: verifiedUid,
@@ -322,48 +330,74 @@ export default function HomePage() {
     onSuccess: () => store.finishOnboarding(),
   });
 
-  // Real Wave 2 TOCTOU-safe Multipart Upload (InitUpload -> PutStagingPart -> CompleteUpload)
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+
+  // TOCTOU-safe Multipart Upload (supports real File/Blob audio or quick verified sample)
   const multipartUploadMutation = useMutation({
-    mutationFn: async () => {
-      const sampleBytes = new TextEncoder().encode('canonical-16khz-opus-browser-recording-chunk-v2');
-      const sha = await sha256Base64(sampleBytes);
-      const init = await fetch(`${API}/voicenote.v1.UploadService/InitUpload`, {
+    mutationFn: async (fileOrBlob?: File | Blob) => {
+      let bytes: Uint8Array;
+      let title = 'Voice Recording';
+      let mimeType = 'audio/opus';
+
+      if (fileOrBlob) {
+        bytes = new Uint8Array(await fileOrBlob.arrayBuffer());
+        mimeType = fileOrBlob.type || 'audio/webm';
+        title = 'name' in fileOrBlob && fileOrBlob.name ? fileOrBlob.name : 'Browser Mic Recording';
+        if (typeof window !== 'undefined') {
+          setRecordedAudioUrl(URL.createObjectURL(fileOrBlob));
+        }
+      } else {
+        bytes = new TextEncoder().encode('canonical-16khz-opus-browser-recording-chunk-v2');
+      }
+
+      const sha = await sha256Base64(bytes);
+      const initRes = await fetch(`${API}/voicenote.v1.UploadService/InitUpload`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${store.token}` },
         body: JSON.stringify({
-          mime_type: 'audio/opus',
-          total_size_bytes: sampleBytes.byteLength,
+          mime_type: mimeType,
+          total_size_bytes: bytes.byteLength,
           estimated_duration_seconds: 180,
-          part_sizes_bytes: [sampleBytes.byteLength],
+          part_sizes_bytes: [bytes.byteLength],
           part_sha256_b64: [sha],
-          title: 'Browser Recording (Verified)',
-          source_type: 'record',
+          title,
+          source_type: fileOrBlob ? 'upload' : 'record',
           language: 'hinglish',
         }),
-      }).then((r) => r.json());
+      });
+      const init = await initRes.json();
+      if (!initRes.ok) throw new Error(init.error || 'UPLOAD_INIT_FAILED');
 
-      const put = await fetch(`${API}${init.parts[0].upload_url}`, {
+      const putRes = await fetch(`${API}${init.parts[0].upload_url}`, {
         method: 'PUT',
-        body: sampleBytes,
-      }).then((r) => r.json());
+        headers: { authorization: `Bearer ${store.token}` },
+        body: new Blob([bytes.buffer as ArrayBuffer], { type: mimeType }),
+      });
+      const put = await putRes.json();
+      if (!putRes.ok) throw new Error(put.error || 'UPLOAD_PART_FAILED');
 
-      const complete = await fetch(`${API}/voicenote.v1.UploadService/CompleteUpload`, {
+      const completeRes = await fetch(`${API}/voicenote.v1.UploadService/CompleteUpload`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${store.token}` },
         body: JSON.stringify({
           upload_id: init.upload_id,
           parts: [put],
+          mime_type: mimeType,
           actual_duration_seconds: 150,
           scratchpad_markdown: store.scratchpad,
           live_marks: [{ at_ms: 4000, kind: 'important', text: 'Marked in studio' }],
         }),
-      }).then((r) => r.json());
-
+      });
+      const complete = await completeRes.json();
+      if (!completeRes.ok) throw new Error(complete.error || 'UPLOAD_COMPLETE_FAILED');
       return complete;
     },
     onSuccess: (data) => {
-      setUploadStatus(`Verified immutable: ${data.verified_key.slice(0, 28)}...`);
+      setUploadStatus(`Saved & verified (${data.verified_key.slice(0, 22)}...)`);
       queryClient.invalidateQueries({ queryKey: ['sync-delta'] });
+    },
+    onError: (err: Error) => {
+      setUploadStatus(`Upload error: ${err.message}`);
     },
   });
 
@@ -429,7 +463,7 @@ export default function HomePage() {
               VoiceNote AI
             </Title>
             <Badge variant="light" color="indigo">
-              Next.js + Mantine · Wave 2
+              Private · Bot-Free
             </Badge>
           </Group>
 
@@ -469,8 +503,15 @@ export default function HomePage() {
                 variant="subtle"
                 color="gray"
                 leftSection={<LogOut size={14} />}
-                onClick={() => {
+                onClick={async () => {
+                  const tok = store.token;
                   clearSlidingSession();
+                  if (tok) {
+                    fetch(`${API}/v1/auth/logout`, {
+                      method: 'POST',
+                      headers: { authorization: `Bearer ${tok}` },
+                    }).catch(() => {});
+                  }
                   signOutFirebase().catch(() => {});
                   store.clearAuth();
                 }}
@@ -786,15 +827,46 @@ export default function HomePage() {
                     variant="default"
                     leftSection={<UploadCloud size={14} />}
                     loading={multipartUploadMutation.isPending}
-                    onClick={() => multipartUploadMutation.mutate()}
+                    onClick={() => multipartUploadMutation.mutate(undefined)}
                   >
-                    Upload Verified
+                    Upload Audio
                   </Button>
                 </Group>
 
+                <Box>
+                  <label
+                    htmlFor="realAudioFileInput"
+                    style={{
+                      display: 'block',
+                      textAlign: 'center',
+                      fontSize: 12,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      border: '1px dashed var(--mantine-color-default-border)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Choose MP3 / M4A / WAV / MP4 file to upload
+                  </label>
+                  <input
+                    id="realAudioFileInput"
+                    type="file"
+                    accept="audio/*,video/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.currentTarget.files?.[0];
+                      if (f) multipartUploadMutation.mutate(f);
+                    }}
+                  />
+                </Box>
+
+                {recordedAudioUrl && (
+                  <audio controls src={recordedAudioUrl} style={{ width: '100%', height: 34 }} />
+                )}
+
                 {store.recording && (
                   <Alert id="tabCloseGuardAlert" color="red" variant="light" py="xs">
-                    Browser recording active · Tab-close warning armed (FR-1.6)
+                    Recording active · Tab-close protection enabled
                   </Alert>
                 )}
 

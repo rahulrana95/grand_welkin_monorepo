@@ -7,9 +7,21 @@ export default {
     scheme: 'voicenoteai',
     userInterfaceStyle: 'automatic',
     newArchEnabled: true,
+    plugins: [
+      [
+        'expo-av',
+        {
+          microphonePermission:
+            'VoiceNote AI uses your microphone to record meetings, lectures, and quick dictations.',
+        },
+      ],
+      'expo-apple-authentication',
+      'expo-secure-store',
+    ],
     ios: {
       bundleIdentifier: 'com.grandwelkin.voicenoteai',
       supportsTablet: true,
+      usesAppleSignIn: true,
       infoPlist: {
         UIBackgroundModes: ['audio', 'fetch'],
         NSMicrophoneUsageDescription:
@@ -21,18 +33,16 @@ export default {
     android: {
       package: 'com.grandwelkin.voicenoteai',
       permissions: [
-        'RECORD_AUDIO',
-        'FOREGROUND_SERVICE',
-        'FOREGROUND_SERVICE_MICROPHONE',
-        'POST_NOTIFICATIONS',
+        'android.permission.RECORD_AUDIO',
+        'android.permission.FOREGROUND_SERVICE',
+        'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+        'android.permission.POST_NOTIFICATIONS',
       ],
     },
     extra: {
-      apiUrl: process.env.EXPO_PUBLIC_API_URL || 'https://api.voicenote.grandwelkin.com',
-      nativeAudioBridge: {
-        ios: '../ios/native/VoiceNoteAudioModule.swift',
-        android: '../android/native/VoiceNoteAudioModule.kt',
-      },
+      apiUrl:
+        process.env.EXPO_PUBLIC_API_URL ||
+        'https://voicenote-api-258401284210.asia-southeast1.run.app',
     },
   },
 };

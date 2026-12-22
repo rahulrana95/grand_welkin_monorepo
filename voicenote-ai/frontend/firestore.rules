@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId && request.auth.token.email_verified == true;
     }
 
     function hasRequiredFields(fields) {
@@ -73,7 +73,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
       allow update: if isOwner(userId)
         && isValidUserProfile(request.resource.data, userId)
-        && areImmutableFieldsUnchanged(['uid', 'createdAt']);
+        && areImmutableFieldsUnchanged(['uid', 'email', 'createdAt']);
 
       match /notes/{noteId} {
         allow get, list, delete: if isOwner(userId);

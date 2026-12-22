@@ -105,16 +105,38 @@ export function Wave45BillingPrivacyMcp({
     enabled: Boolean(token) && !shredResult,
   });
 
+  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+
   const upgradeMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`${API}/v1/billing/upgrade-demo`, {
+    mutationFn: async (plan: 'pro_monthly' | 'pro_yearly' = 'pro_yearly') => {
+      setCheckoutNotice(null);
+      const res = await fetch(`${API}/v1/billing/checkout`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ plan: 'pro_yearly' }),
+        body: JSON.stringify({
+          plan,
+          return_url: typeof window !== 'undefined' ? window.location.href : undefined,
+        }),
       });
-      return res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'CHECKOUT_UNAVAILABLE');
+      return data;
     },
-    onSuccess: () => billingQuery.refetch(),
+    onSuccess: (data) => {
+      if (data.checkout_url && typeof window !== 'undefined') {
+        window.location.href = data.checkout_url;
+      } else {
+        setCheckoutNotice('Dodo Payments checkout session created.');
+      }
+      billingQuery.refetch();
+    },
+    onError: (err: Error) => {
+      setCheckoutNotice(
+        err.message === 'DODO_API_KEY_NOT_CONFIGURED'
+          ? 'Dodo Payments is ready — set DODO_PAYMENTS_API_KEY & DODO_PAYMENTS_WEBHOOK_SECRET on Cloud Run to accept live payments.'
+          : `Checkout error: ${err.message}`
+      );
+    },
   });
 
   const cancelTrialMutation = useMutation({
@@ -258,7 +280,7 @@ export function Wave45BillingPrivacyMcp({
                       Localized PPP Pricing ({ppp?.region || 'US & Global'})
                     </Text>
                     <Badge size="xs" variant="light" color="teal">
-                      Stripe + RevenueCat Synced
+                      Dodo Payments · Global &amp; India PPP
                     </Badge>
                   </Group>
                   <Group gap="lg" mt={4}>
@@ -274,22 +296,26 @@ export function Wave45BillingPrivacyMcp({
                       size="xs"
                       loading={upgradeMutation.isPending}
                       disabled={ent?.plan === 'pro_yearly'}
-                      onClick={() => upgradeMutation.mutate()}
+                      onClick={() => upgradeMutation.mutate('pro_yearly')}
                     >
-                      Start 7-Day Pro Trial
+                      Upgrade Pro (Dodo Payments)
                     </Button>
                     <Button
-                      id="cancelProTrialBtn"
+                      id="upgradeMonthlyBtn"
                       size="xs"
                       variant="light"
-                      color="orange"
-                      loading={cancelTrialMutation.isPending}
-                      disabled={ent?.plan !== 'pro_yearly'}
-                      onClick={() => cancelTrialMutation.mutate()}
+                      loading={upgradeMutation.isPending}
+                      disabled={ent?.plan === 'pro_yearly'}
+                      onClick={() => upgradeMutation.mutate('pro_monthly')}
                     >
-                      Cancel Trial
+                      Monthly Plan
                     </Button>
                   </Group>
+                  {checkoutNotice && (
+                    <Alert color="indigo" variant="light" py="xs" mt="xs">
+                      <Text size="xs">{checkoutNotice}</Text>
+                    </Alert>
+                  )}
                 </Stack>
               </Paper>
 

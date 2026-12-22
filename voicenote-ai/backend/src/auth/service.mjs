@@ -30,11 +30,17 @@ export class AuthService {
     this.realtimeTickets = new Map(); // sha256(ticket) -> { userId, expiresAt, used }
   }
 
-  getOrCreateUser(email, provider = 'magic_link', emailVerified = true) {
+  getOrCreateUser(email, provider = 'magic_link', emailVerified = true, { isAdmin = false } = {}) {
     if (!emailVerified) {
       throw new Error('OAUTH_EMAIL_UNVERIFIED');
     }
     const norm = email.trim().toLowerCase();
+    const adminAllowlist = new Set(
+      String(process.env.ADMIN_EMAILS || (process.env.NODE_ENV === 'test' ? 'rahul@grandwelkin.com' : ''))
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
     let user = this.usersByEmail.get(norm);
     if (!user) {
       user = {
@@ -43,7 +49,7 @@ export class AuthService {
         auth_provider: provider,
         plan: 'free',
         locale: 'en',
-        role: norm.endsWith('@grandwelkin.com') ? 'admin' : 'user',
+        role: isAdmin || adminAllowlist.has(norm) ? 'admin' : 'user',
         onboarding_completed: false,
         default_use_case: 'meeting',
       };
@@ -52,8 +58,8 @@ export class AuthService {
     return user;
   }
 
-  loginWithGoogle({ email, emailVerified }) {
-    const user = this.getOrCreateUser(email, 'google', Boolean(emailVerified));
+  loginWithGoogle({ email, emailVerified, isAdmin = false }) {
+    const user = this.getOrCreateUser(email, 'google', Boolean(emailVerified), { isAdmin });
     return {
       user,
       is_first_time: !user.onboarding_completed,

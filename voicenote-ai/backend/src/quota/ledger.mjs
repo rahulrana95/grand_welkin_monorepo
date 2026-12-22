@@ -21,8 +21,19 @@ export class QuotaLedger {
     return this.usage.get(userId) ?? { limitSeconds: 120 * 60, usedSeconds: 0, reservedSeconds: 0 };
   }
 
+  sweepExpired(userId, nowMs = Date.now()) {
+    for (const res of this.reservations.values()) {
+      if (res.userId === userId && res.status === 'reserved' && res.expiresAt <= nowMs) {
+        const cur = this.getUsage(userId);
+        cur.reservedSeconds = Math.max(0, cur.reservedSeconds - res.reservedSeconds);
+        res.status = 'expired';
+      }
+    }
+  }
+
   reserve(userId, uploadId, estimatedSeconds) {
-    if (estimatedSeconds <= 0) throw new Error('QUOTA_INVALID_DURATION');
+    if (!Number.isFinite(estimatedSeconds) || estimatedSeconds <= 0) throw new Error('QUOTA_INVALID_DURATION');
+    this.sweepExpired(userId);
     const cur = this.getUsage(userId);
     if (cur.usedSeconds + cur.reservedSeconds + estimatedSeconds > cur.limitSeconds) {
       throw new Error('QUOTA_EXCEEDED');
@@ -43,6 +54,9 @@ export class QuotaLedger {
   }
 
   reconcile(reservationId, actualSeconds) {
+    if (!Number.isFinite(actualSeconds) || actualSeconds <= 0) {
+      throw new Error('QUOTA_INVALID_DURATION');
+    }
     const res = this.reservations.get(reservationId);
     if (!res || res.status !== 'reserved') throw new Error('RESERVATION_NOT_ACTIVE');
     const cur = this.getUsage(res.userId);

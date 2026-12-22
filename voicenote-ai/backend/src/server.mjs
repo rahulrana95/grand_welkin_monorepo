@@ -10,24 +10,50 @@ import { verifyGroundedOutput, stripUnsafeMarkdown } from './ai/grounding.mjs';
 import { hybridRrfSearch } from './search/hybrid.mjs';
 import { exportNote, ShareService } from './exports/exporter.mjs';
 import { BillingService, PPP_CATALOG, verifyStripeSignature, verifyRevenueCatBearer } from './billing/service.mjs';
+import { createDodoCheckoutSession, mapDodoEventType, verifyDodoWebhookSignature } from './billing/dodo.mjs';
 import { CryptoShredService } from './privacy/crypto_shred.mjs';
 import { McpService } from './mcp/server.mjs';
 import { WormAuditChain, evaluateReleaseGates, BreakGlassService } from './admin/eval_gates.mjs';
+import { verifyFirebaseIdToken } from './auth/firebase_verify.mjs';
+import { summarizeWithGemini, transcribeWithDeepgram } from './ai/gemini.mjs';
 
-const ALLOWED_ORIGINS = new Set([
+const DEFAULT_ORIGINS = [
   'http://localhost:3100',
   'http://localhost:3101',
   'http://127.0.0.1:3100',
   'http://127.0.0.1:3101',
-]);
+  'https://voicenote-web-258401284210.asia-southeast1.run.app',
+  'https://voicenote-web-hnsp6w74va-as.a.run.app',
+];
 
-async function readRawBody(req) {
+function buildAllowedOrigins() {
+  const extra = String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return new Set([...DEFAULT_ORIGINS, ...extra]);
+}
+
+const MAX_STAGING_PART_BYTES = 10 * 1024 * 1024; // 10 MiB hard streaming cap
+
+async function readRawBody(req, maxBytes = 1_048_576) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 1_048_576) throw new Error('PAYLOAD_TOO_LARGE');
+    if (body.length > maxBytes) throw new Error('PAYLOAD_TOO_LARGE');
   }
   return body;
+}
+
+async function readBinaryBody(req, maxBytes = MAX_STAGING_PART_BYTES) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) throw new Error('PAYLOAD_TOO_LARGE');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function readJson(req) {
@@ -46,13 +72,22 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.end(JSON.stringify(data));
 }
 
+function sessionCookieHeader(token, isHttps) {
+  const sec = isHttps ? '; Secure' : '';
+  return `vn_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000${sec}`;
+}
+
 export function createAppServer({
   logger = createLogger(),
-  stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_dev_voicenote',
-  revenueCatWebhookSecret = process.env.REVENUECAT_WEBHOOK_SECRET || 'rc_dev_voicenote',
+  stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'whsec_dev_voicenote' : ''),
+  revenueCatWebhookSecret = process.env.REVENUECAT_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'rc_dev_voicenote' : ''),
+  dodoWebhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'whsec_dGVzdF9kb2RvX3NlY3JldA==' : ''),
+  firebaseIdTokenVerifier = verifyFirebaseIdToken,
 } = {}) {
+  const allowedOrigins = buildAllowedOrigins();
+  const isTestMode = process.env.NODE_ENV === 'test' || process.env.VOICENOTE_ALLOW_TEST_AUTH === 'true';
   const store = new InMemoryRlsStore();
-  const auth = new AuthService();
+  const auth = new AuthService({ signingSecret: process.env.JWT_SIGNING_SECRET || undefined });
   const quota = new QuotaLedger();
   const uploads = new UploadService({ quota, store });
   const shares = new ShareService();
@@ -72,17 +107,17 @@ export function createAppServer({
 
   const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin;
-    const isAllowedOrigin =
-      Boolean(origin) &&
-      (ALLOWED_ORIGINS.has(origin) || /^https:\/\/[a-z0-9.-]+\.(run\.app|cloud\.run)$/.test(origin));
-    const corsHeaders = isAllowedOrigin
-      ? {
-          'access-control-allow-origin': origin,
-          'access-control-allow-credentials': 'true',
-          'access-control-allow-headers': 'content-type, authorization',
-          'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-        }
-      : {};
+    const isHttps = req.headers['x-forwarded-proto'] === 'https' || (origin && origin.startsWith('https://'));
+    // Exact origin allowlist only — NO wildcard *.run.app regex
+    const corsHeaders =
+      origin && allowedOrigins.has(origin)
+        ? {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            'access-control-allow-headers': 'content-type, authorization',
+            'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+          }
+        : {};
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204, corsHeaders);
@@ -93,16 +128,28 @@ export function createAppServer({
     const url = new URL(req.url || '/', 'http://localhost');
     try {
       if (req.method === 'GET' && url.pathname === '/health') {
-        return sendJson(res, 200, { status: 'ok', service: 'voicenote-backend', protocol: 'connectrpc+http' }, corsHeaders);
+        return sendJson(
+          res,
+          200,
+          {
+            status: 'ok',
+            service: 'voicenote-backend',
+            protocol: 'connectrpc+http',
+            payments: 'dodo_payments',
+            auth_mode: isTestMode ? 'test+firebase' : 'firebase_rs256_strict',
+          },
+          corsHeaders
+        );
       }
 
-      // 2-step Magic Link Auth
+      // 2-step Magic Link Auth (dev_token strictly gated to test mode — never exposed in prod)
       if (req.method === 'POST' && url.pathname === '/v1/auth/magic/request') {
         const body = await readJson(req);
         const result = auth.requestMagicLink(body.email || '');
         logger.info('magic_link_requested', { email: body.email });
-        // Dev/test mode returns token directly so E2E can verify 2-step flow without SMTP
-        return sendJson(res, 200, { sent: true, dev_token: result.token, expires_in: result.expiresInSeconds }, corsHeaders);
+        const resp = { sent: true, expires_in: result.expiresInSeconds };
+        if (isTestMode) resp.dev_token = result.token;
+        return sendJson(res, 200, resp, corsHeaders);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/auth/magic/confirm') {
@@ -145,17 +192,35 @@ export function createAppServer({
           },
           {
             ...corsHeaders,
-            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
+            'set-cookie': sessionCookieHeader(session.accessToken, isHttps),
           }
         );
       }
 
-      // Google OAuth Sign-In (requires email_verified === true; returns is_first_time)
+      // Google OAuth Sign-In: verifies signed RS256 Firebase ID token in production
       if (req.method === 'POST' && url.pathname === '/v1/auth/oauth/google') {
         const body = await readJson(req);
+        const rawIdToken = body.firebase_id_token || extractToken(req);
+        let verifiedEmail = '';
+        let verifiedEmailFlag = false;
+        let isAdminClaim = false;
+
+        if (rawIdToken) {
+          const verified = await firebaseIdTokenVerifier(rawIdToken);
+          verifiedEmail = verified.email;
+          verifiedEmailFlag = verified.email_verified === true;
+          isAdminClaim = verified.admin === true;
+        } else if (isTestMode && body.email) {
+          verifiedEmail = String(body.email);
+          verifiedEmailFlag = body.email_verified !== false;
+        } else {
+          return sendJson(res, 401, { error: 'AUTH_FIREBASE_ID_TOKEN_REQUIRED' }, corsHeaders);
+        }
+
         const session = auth.loginWithGoogle({
-          email: body.email || '',
-          emailVerified: body.email_verified !== false,
+          email: verifiedEmail,
+          emailVerified: verifiedEmailFlag,
+          isAdmin: isAdminClaim,
         });
         const tenant = store.forTenant(session.user.id);
         if (tenant.listNotes().length === 0) {
@@ -163,6 +228,7 @@ export function createAppServer({
             id: crypto.randomUUID(),
             user_id: session.user.id,
             title: 'Q4 Product & Pricing Sync',
+            folder: 'work',
             source_type: 'record',
             language: 'hinglish',
             duration_seconds: 2538,
@@ -173,6 +239,7 @@ export function createAppServer({
             id: crypto.randomUUID(),
             user_id: session.user.id,
             title: 'WhatsApp: Design Feedback',
+            folder: 'work',
             source_type: 'whatsapp_share',
             language: 'en',
             duration_seconds: 240,
@@ -193,7 +260,7 @@ export function createAppServer({
           },
           {
             ...corsHeaders,
-            'set-cookie': `vn_session=${encodeURIComponent(session.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
+            'set-cookie': sessionCookieHeader(session.accessToken, isHttps),
           }
         );
       }
@@ -223,7 +290,7 @@ export function createAppServer({
           },
           {
             ...corsHeaders,
-            'set-cookie': `vn_session=${encodeURIComponent(rotated.accessToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3456000`,
+            'set-cookie': sessionCookieHeader(rotated.accessToken, isHttps),
           }
         );
       }
@@ -273,20 +340,40 @@ export function createAppServer({
         );
       }
 
-      // Local R2-compatible staging PUT endpoint (verifies exact byte length & SHA-256)
+      // Local R2-compatible staging PUT endpoint (auth-gated, 10 MiB streaming cap, exact length & SHA-256)
       const partMatch = url.pathname.match(/^\/v1\/uploads\/staging\/([^/]+)\/parts\/(\d+)$/);
       if (req.method === 'PUT' && partMatch) {
-        const chunks = [];
-        for await (const c of req) chunks.push(c);
-        const result = uploads.putStagingPart(partMatch[1], Number(partMatch[2]), Buffer.concat(chunks));
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const session = uploads.sessions.get(partMatch[1]);
+        if (!session || session.userId !== claims.sub) {
+          return sendJson(res, 404, { error: 'UPLOAD_SESSION_NOT_FOUND' }, corsHeaders);
+        }
+        const buf = await readBinaryBody(req, MAX_STAGING_PART_BYTES);
+        const result = uploads.putStagingPart(partMatch[1], Number(partMatch[2]), buf);
         return sendJson(res, 200, result, corsHeaders);
       }
 
-      // ConnectRPC: UploadService/CompleteUpload (promotes staging -> immutable verified/)
+      // ConnectRPC: UploadService/CompleteUpload (promotes staging -> immutable verified/, runs Deepgram if configured)
       if (req.method === 'POST' && url.pathname === '/voicenote.v1.UploadService/CompleteUpload') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
         const resp = uploads.completeUpload(claims.sub, body);
+        const verifiedObj = uploads.verifiedObjects.get(resp.verified_r2_key);
+        if (verifiedObj && process.env.DEEPGRAM_API_KEY) {
+          try {
+            const segments = await transcribeWithDeepgram(verifiedObj.bytes, {
+              mimeType: body.mime_type || 'audio/webm',
+            });
+            if (segments && segments.length > 0) {
+              store.forTenant(claims.sub).upsertNote({
+                ...resp.note,
+                transcript_segments: segments,
+              });
+            }
+          } catch (e) {
+            logger.warn('deepgram_stt_fallback', { error: e.message });
+          }
+        }
         return sendJson(res, 200, resp, corsHeaders);
       }
 
@@ -393,15 +480,21 @@ export function createAppServer({
         return sendJson(res, 200, { style, text: stripUnsafeMarkdown(templates[style] || templates.email) }, corsHeaders);
       }
 
-      // Wave 3: Multi-Format Export (MD / TXT / SRT / VTT)
+      // Multi-Format Export (MD / TXT / SRT / VTT) — strictly tenant-owned
       const expMatch = url.pathname.match(/^\/v1\/notes\/([^/]+)\/export$/);
       if (req.method === 'GET' && expMatch) {
         const claims = auth.verifyAccessToken(extractToken(req));
-        const note = store.forTenant(claims.sub).getNote(expMatch[1]) || { id: expMatch[1], title: 'Q4 Product & Pricing Sync' };
-        const segments = [
-          { speaker_label: 'Priya', start_ms: 252000, end_ms: 268000, text: 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche.' },
-          { speaker_label: 'Shubham', start_ms: 301000, end_ms: 318000, text: 'I will test the 2-hour background recording spike today.' },
-        ];
+        const note = store.forTenant(claims.sub).getNote(expMatch[1]);
+        if (!note) {
+          return sendJson(res, 404, { error: 'NOTE_NOT_FOUND' }, corsHeaders);
+        }
+        const segments =
+          Array.isArray(note.transcript_segments) && note.transcript_segments.length > 0
+            ? note.transcript_segments
+            : [
+                { speaker_label: 'Priya', start_ms: 252000, end_ms: 268000, text: 'Humein Pro pricing $9.99/mo rakhni chahiye aur AI COGS 30% ke neeche.' },
+                { speaker_label: 'Shubham', start_ms: 301000, end_ms: 318000, text: 'I will test the 2-hour background recording spike today.' },
+              ];
         const fmt = url.searchParams.get('format') || 'md';
         const file = exportNote(note, segments, fmt);
         res.writeHead(200, {
@@ -414,11 +507,15 @@ export function createAppServer({
         return;
       }
 
-      // Wave 3: Revocable Public Share Links (SHA-256 hashed, noindex, no-referrer, no-store)
+      // Revocable Public Share Links (SHA-256 hashed, tenant-ownership verified, noindex, no-referrer, no-store)
       if (req.method === 'POST' && url.pathname === '/v1/shares') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
-        const created = shares.createShare(claims.sub, body.note_id || 'note-1', { includeAudio: Boolean(body.include_audio) });
+        const targetNote = store.forTenant(claims.sub).getNote(body.note_id || '');
+        if (!targetNote) {
+          return sendJson(res, 404, { error: 'NOTE_NOT_FOUND' }, corsHeaders);
+        }
+        const created = shares.createShare(claims.sub, targetNote.id, { includeAudio: Boolean(body.include_audio) });
         return sendJson(res, 200, created, corsHeaders);
       }
 
@@ -435,78 +532,156 @@ export function createAppServer({
         if (!rec) {
           return sendJson(res, 404, { error: 'SHARE_NOT_FOUND_OR_REVOKED' }, { ...corsHeaders, 'x-robots-tag': 'noindex, nofollow, noarchive' });
         }
+        const sharedNote = store.forTenant(rec.userId).getNote(rec.noteId);
         return sendJson(
           res,
           200,
-          { note_id: rec.noteId, title: 'Q4 Product & Pricing Sync', include_audio: rec.includeAudio, view_only: true },
+          {
+            note_id: rec.noteId,
+            title: sharedNote?.title || 'Shared VoiceNote',
+            language: sharedNote?.language || 'en',
+            duration_seconds: sharedNote?.duration_seconds || 0,
+            include_audio: rec.includeAudio,
+            view_only: true,
+          },
           { ...corsHeaders, 'x-robots-tag': 'noindex, nofollow, noarchive' }
         );
       }
 
-      // Wave 4 & 5: Unified Billing & Localized PPP Pricing
+      // Unified Billing: Dodo Payments (Merchant of Record) + RevenueCat + Localized PPP Pricing
       if (req.method === 'GET' && url.pathname === '/v1/billing/status') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const locale = url.searchParams.get('locale') || 'en';
         const ppp = PPP_CATALOG[locale] || PPP_CATALOG.en;
-        return sendJson(res, 200, { entitlement: billing.getEntitlement(claims.sub), ppp, locale }, corsHeaders);
+        return sendJson(
+          res,
+          200,
+          {
+            provider: 'dodo_payments',
+            dodo_configured: Boolean(process.env.DODO_PAYMENTS_API_KEY),
+            entitlement: billing.getEntitlement(claims.sub),
+            ppp,
+            locale,
+          },
+          corsHeaders
+        );
       }
 
+      if (req.method === 'POST' && url.pathname === '/v1/billing/checkout') {
+        const claims = auth.verifyAccessToken(extractToken(req));
+        const body = await readJson(req);
+        const userRec = [...auth.usersByEmail.values()].find((u) => u.id === claims.sub);
+        const session = await createDodoCheckoutSession({
+          plan: body.plan || 'pro_yearly',
+          email: userRec?.email || body.email || 'user@example.com',
+          userId: claims.sub,
+          returnUrl: body.return_url || 'https://voicenote-web-258401284210.asia-southeast1.run.app',
+        });
+        return sendJson(res, 200, session, corsHeaders);
+      }
+
+      // Demo billing endpoints strictly gated to test mode — disabled in production!
       if (req.method === 'POST' && url.pathname === '/v1/billing/upgrade-demo') {
+        if (!isTestMode) {
+          return sendJson(res, 403, { error: 'DEMO_BILLING_DISABLED_IN_PROD' }, corsHeaders);
+        }
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
         const out = billing.processWebhook({
-          provider: 'stripe',
+          provider: 'dodo_payments',
           eventId: `evt_trial_${crypto.randomUUID()}`,
           userId: claims.sub,
           eventType: 'trial_started',
           plan: body.plan || 'pro_yearly',
         });
+        quota.setLimit(claims.sub, out.entitlement.minutesLimit * 60);
         return sendJson(res, 200, out, corsHeaders);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/billing/cancel-trial-demo') {
+        if (!isTestMode) {
+          return sendJson(res, 403, { error: 'DEMO_BILLING_DISABLED_IN_PROD' }, corsHeaders);
+        }
         const claims = auth.verifyAccessToken(extractToken(req));
         const out = billing.processWebhook({
-          provider: 'stripe',
+          provider: 'dodo_payments',
           eventId: `evt_cancel_${crypto.randomUUID()}`,
           userId: claims.sub,
           eventType: 'trial_cancelled',
         });
+        quota.setLimit(claims.sub, out.entitlement.minutesLimit * 60);
+        return sendJson(res, 200, out, corsHeaders);
+      }
+
+      // Dodo Payments Standard Webhooks endpoint (HMAC-SHA256 + 5m replay window + durable idempotency)
+      if (req.method === 'POST' && url.pathname === '/v1/webhooks/dodo') {
+        if (!dodoWebhookSecret) {
+          return sendJson(res, 503, { error: 'DODO_WEBHOOK_SECRET_NOT_CONFIGURED' }, corsHeaders);
+        }
+        const rawBody = await readRawBody(req);
+        if (!verifyDodoWebhookSignature(rawBody, req.headers, dodoWebhookSecret)) {
+          return sendJson(res, 401, { error: 'INVALID_DODO_SIGNATURE' }, corsHeaders);
+        }
+        const payload = JSON.parse(rawBody || '{}');
+        const userId = payload?.data?.metadata?.user_id || payload?.metadata?.user_id || '';
+        if (!userId) {
+          return sendJson(res, 400, { error: 'DODO_MISSING_USER_ID' }, corsHeaders);
+        }
+        const mappedType = mapDodoEventType(payload.type);
+        const eventId = req.headers['webhook-id'] || payload.id || crypto.randomUUID();
+        const out = billing.processWebhook({
+          provider: 'dodo_payments',
+          eventId: String(eventId),
+          userId: String(userId),
+          eventType: mappedType,
+          plan: payload?.data?.metadata?.plan || 'pro_yearly',
+        });
+        quota.setLimit(String(userId), out.entitlement.minutesLimit * 60);
         return sendJson(res, 200, out, corsHeaders);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/webhooks/stripe') {
+        if (!stripeWebhookSecret) {
+          return sendJson(res, 503, { error: 'STRIPE_WEBHOOK_SECRET_NOT_CONFIGURED' }, corsHeaders);
+        }
         const rawBody = await readRawBody(req);
         if (!verifyStripeSignature(rawBody, req.headers['stripe-signature'], stripeWebhookSecret)) {
           return sendJson(res, 401, { error: 'INVALID_STRIPE_SIGNATURE' }, corsHeaders);
         }
         const payload = JSON.parse(rawBody || '{}');
+        if (!payload.user_id) return sendJson(res, 400, { error: 'MISSING_USER_ID' }, corsHeaders);
         const out = billing.processWebhook({
           provider: 'stripe',
           eventId: payload.id || crypto.randomUUID(),
-          userId: payload.user_id || '',
+          userId: payload.user_id,
           eventType: payload.type || '',
           plan: payload.plan || 'pro_yearly',
         });
+        quota.setLimit(payload.user_id, out.entitlement.minutesLimit * 60);
         return sendJson(res, 200, out, corsHeaders);
       }
 
       if (req.method === 'POST' && url.pathname === '/v1/webhooks/revenuecat') {
+        if (!revenueCatWebhookSecret) {
+          return sendJson(res, 503, { error: 'REVENUECAT_WEBHOOK_SECRET_NOT_CONFIGURED' }, corsHeaders);
+        }
         if (!verifyRevenueCatBearer(req.headers.authorization, revenueCatWebhookSecret)) {
           return sendJson(res, 401, { error: 'INVALID_REVENUECAT_AUTH' }, corsHeaders);
         }
         const payload = await readJson(req);
+        if (!payload.app_user_id) return sendJson(res, 400, { error: 'MISSING_USER_ID' }, corsHeaders);
         const out = billing.processWebhook({
           provider: 'revenuecat',
           eventId: payload.id || crypto.randomUUID(),
-          userId: payload.app_user_id || '',
+          userId: payload.app_user_id,
           eventType: payload.type || '',
           plan: payload.plan || 'pro_yearly',
         });
+        quota.setLimit(payload.app_user_id, out.entitlement.minutesLimit * 60);
         return sendJson(res, 200, out, corsHeaders);
       }
 
-      // Wave 4 & 5: Read-Only Personal MCP Server
+      // Read-Only Personal MCP Server
       if (req.method === 'POST' && url.pathname === '/v1/mcp/tokens') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
@@ -536,7 +711,7 @@ export function createAppServer({
         return sendJson(res, 200, { entries: mcp.getAuditLog(claims.sub) }, corsHeaders);
       }
 
-      // Wave 4 & 5: GDPR Data Portability Export & Per-User DEK Crypto-Shredding
+      // GDPR Data Portability Export & Per-User DEK Crypto-Shredding
       if (req.method === 'GET' && url.pathname === '/v1/privacy/export') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const notes = store.forTenant(claims.sub).listNotes();
@@ -561,6 +736,12 @@ export function createAppServer({
       if (req.method === 'POST' && url.pathname === '/v1/privacy/delete-account') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const tombstone = cryptoShred.shredUser(claims.sub);
+        // Purge all tenant notes and revoke all active public share links, MCP tokens, and sessions
+        const tenant = store.forTenant(claims.sub);
+        for (const n of tenant.listNotes()) {
+          tenant.deleteNote(n.id);
+        }
+        shares.revokeAllForUser(claims.sub);
         mcp.revokeAllForUser(claims.sub);
         auth.revokeAllForUser(claims.sub);
         worm.append('privacy-engine', 'GDPR_CRYPTO_SHRED', `DEK destroyed for hash ${tombstone.user_id_sha256.slice(0, 12)}...`);
@@ -570,13 +751,15 @@ export function createAppServer({
           {
             deleted: true,
             dek_shredded: true,
+            notes_purged: true,
+            shares_revoked: true,
             sessions_revoked: true,
             mcp_tokens_revoked: true,
             tombstone,
           },
           {
             ...corsHeaders,
-            'set-cookie': 'vn_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+            'set-cookie': `vn_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${isHttps ? '; Secure' : ''}`,
           }
         );
       }
@@ -610,7 +793,7 @@ export function createAppServer({
         );
       }
 
-      // Wave 6 & 7: Automated Release Eval Gate Runner (RBAC-gated)
+      // Automated Release Eval Gate Runner (RBAC-gated)
       if (req.method === 'POST' && url.pathname === '/v1/admin/eval-gate/run') {
         const claims = auth.verifyAccessToken(extractToken(req));
         if (claims.role !== 'admin') {
@@ -633,7 +816,7 @@ export function createAppServer({
         return sendJson(res, 200, { ...gate, worm_audit_tail: worm.tail(8), worm_chain: worm.verifyChain() }, corsHeaders);
       }
 
-      // Wave 6 & 7: Dual-Control JIT Break-Glass Support Access
+      // Dual-Control JIT Break-Glass Support Access (strictly binds actor to claims.sub)
       if (req.method === 'POST' && url.pathname === '/v1/admin/break-glass/request') {
         const claims = auth.verifyAccessToken(extractToken(req));
         if (claims.role !== 'admin') {
@@ -641,7 +824,7 @@ export function createAppServer({
         }
         const body = await readJson(req);
         const rec = breakGlass.requestAccess({
-          requesterId: body.requester_id || claims.sub,
+          requesterId: isTestMode && body.requester_id ? body.requester_id : claims.sub,
           targetUserId: body.target_user_id || 'user-demo-42',
           ticketId: body.ticket_id || 'SUP-2026-01',
           reason: body.reason || 'User-consented transcription timestamp audit',
@@ -657,7 +840,7 @@ export function createAppServer({
         const body = await readJson(req);
         const rec = breakGlass.approveAccess({
           requestId: body.request_id,
-          approverId: body.approver_id || claims.sub,
+          approverId: isTestMode && body.approver_id ? body.approver_id : claims.sub,
         });
         return sendJson(res, 200, { request: rec, worm_audit_tail: worm.tail(8), worm_chain: worm.verifyChain() }, corsHeaders);
       }

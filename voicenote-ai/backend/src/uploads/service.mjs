@@ -143,8 +143,15 @@ export class UploadService {
       frozen: true,
     });
     session.completed = true;
+    // Evict staging buffers from RAM immediately after verified promotion
+    for (const spec of session.parts) {
+      this.stagingBlobs.delete(`${session.uploadId}:${spec.part_number}`);
+    }
 
-    const actualDuration = Number(req.actual_duration_seconds || session.estimatedDurationSeconds);
+    const actualDuration =
+      req.actual_duration_seconds !== undefined
+        ? Number(req.actual_duration_seconds)
+        : session.estimatedDurationSeconds;
     this.quota.reconcile(session.reservationId, actualDuration);
 
     const note = this.store.forTenant(userId).upsertNote({
