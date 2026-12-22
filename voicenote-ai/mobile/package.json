@@ -12,10 +12,11 @@
     "test": "node --test mobile.test.mjs"
   },
   "dependencies": {
-    "@tamagui/config": "^1.121.0",
+    "@tamagui/config": "1.121.0",
     "@tanstack/react-query": "^5.66.0",
     "expo": "~52.0.0",
     "expo-apple-authentication": "~7.1.0",
+    "expo-asset": "~11.0.5",
     "expo-av": "~15.0.0",
     "expo-localization": "~16.0.0",
     "expo-secure-store": "~14.0.0",
@@ -25,7 +26,7 @@
     "react-native": "0.76.6",
     "react-native-purchases": "^8.5.0",
     "react-native-svg": "15.8.0",
-    "tamagui": "^1.121.0",
+    "tamagui": "1.121.0",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
@@ -37,6 +38,10 @@
     "metro": "0.81.0",
     "metro-config": "0.81.0",
     "metro-resolver": "0.81.0",
-    "metro-runtime": "0.81.0"
+    "metro-runtime": "0.81.0",
+    "@tamagui/core": "1.121.0",
+    "@tamagui/web": "1.121.0",
+    "@tamagui/config": "1.121.0",
+    "tamagui": "1.121.0"
   }
 }
