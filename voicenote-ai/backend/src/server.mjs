@@ -81,7 +81,7 @@ export function createAppServer({
   logger = createLogger(),
   stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'whsec_dev_voicenote' : ''),
   revenueCatWebhookSecret = process.env.REVENUECAT_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'rc_dev_voicenote' : ''),
-  dodoWebhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_SECRET || (process.env.NODE_ENV === 'test' ? 'whsec_dGVzdF9kb2RvX3NlY3JldA==' : ''),
+  dodoWebhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_SECRET || '',
   firebaseIdTokenVerifier = verifyFirebaseIdToken,
 } = {}) {
   const allowedOrigins = buildAllowedOrigins();
