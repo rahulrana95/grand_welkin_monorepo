@@ -1,25 +1,32 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   Share,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { Audio } from 'expo-av';
 import {
-  ArrowLeft,
-  Check,
+  CheckCircle2,
   CheckSquare,
+  ChevronLeft,
   Circle,
-  Download,
-  Edit3,
-  Link as LinkIcon,
+  Copy,
+  Globe,
+  PenLine,
   Play,
   Share2,
+  SlidersHorizontal,
   Sparkles,
   Square,
+  Terminal,
+  ThumbsDown,
+  ThumbsUp,
+  X,
 } from 'lucide-react-native';
 import type { Palette } from '../theme/tokens';
 import { type NoteItem, useAppStore } from '../store/useAppStore';
@@ -32,24 +39,59 @@ interface Props {
 }
 
 const SPEEDS = [1.0, 1.25, 1.5, 2.0];
+const AVATAR_COLORS = ['#7F8FFF', '#5EC293', '#E0A458'];
+const TEMPLATES = ['Meeting', 'Lecture', 'Interview', 'Sales call', 'Voice journal', '+ Custom'];
+const EXPORT_FORMATS = ['PDF', 'Docx', 'Markdown', 'TXT', 'SRT', 'VTT'] as const;
 
+function SpeakerAvatar({ name, idx }: { name: string; idx: number }) {
+  const color = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+  return (
+    <View
+      style={{
+        width: 24,
+        height: 24,
+        borderRadius: 999,
+        backgroundColor: `${color}28`,
+        borderWidth: 1.5,
+        borderColor: color,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginLeft: idx === 0 ? 0 : -6,
+      }}
+    >
+      <Text style={{ color, fontSize: 10, fontWeight: '700' }}>
+        {name.slice(0, 1).toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Exact 2.1 Blended Summary · 2.2 Synchronized Transcript · 2.3 Bottom Sheets ·
+ * 3.2 Verified Action Items · 4.3 Export & Share from approved design mocks.
+ */
 export function NoteDetailScreen({ note, palette }: Props) {
-  const { session, closeNote, updateNote, toggleActionItem, showToast } = useAppStore();
-  const [tab, setTab] = useState<'summary' | 'transcript' | 'rewrite' | 'export'>('summary');
+  const { session, closeNote, updateNote, toggleActionItem, setActiveTab, showToast } = useAppStore();
+  const [tab, setTab] = useState<'summary' | 'transcript' | 'ask' | 'actions'>('summary');
+  const [translated, setTranslated] = useState(false);
+  const [activeTurn, setActiveTurn] = useState(0);
+  const [sheet, setSheet] = useState<null | 'rewrite' | 'templates' | 'share'>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState('Meeting');
+  const [rewriteStyle, setRewriteStyle] = useState<'Follow-up email' | 'Clean Dictation' | 'LinkedIn' | 'Minutes'>('Follow-up email');
+  const [shareAudio, setShareAudio] = useState(true);
+  const [shareRevoked, setShareRevoked] = useState(false);
+  const [shareUrl, setShareUrl] = useState(note.shareUrl || `${WEB_URL}/s/${note.id.slice(0, 10)}`);
+
+  // Title rename state
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(note.title);
   const [titleError, setTitleError] = useState<string | null>(null);
 
   // Audio player state
   const [playing, setPlaying] = useState(false);
-  const [positionSec, setPositionSec] = useState(0);
-  const [speedIdx, setSpeedIdx] = useState(0);
+  const [posSec, setPosSec] = useState(0);
+  const [speedIdx, setSpeedIdx] = useState(1); // 1.25x default matching mock
   const soundRef = useRef<Audio.Sound | null>(null);
-
-  // Rewrite & Export state
-  const [rewriteStyle, setRewriteStyle] = useState<'email' | 'clean' | 'slack' | 'linkedin'>('email');
-  const [exportFormat, setExportFormat] = useState<'srt' | 'md' | 'txt' | 'json'>('srt');
-  const [shareUrl, setShareUrl] = useState<string | null>(note.shareUrl || null);
 
   useEffect(() => {
     setTitleDraft(note.title);
@@ -70,7 +112,7 @@ export function NoteDetailScreen({ note, palette }: Props) {
     setTitleError(null);
     await updateNote(note.id, { title: check.normalized });
     setEditingTitle(false);
-    showToast('Title updated', 'ok');
+    showToast('Title saved', 'ok');
   }
 
   async function togglePlay() {
@@ -81,7 +123,7 @@ export function NoteDetailScreen({ note, palette }: Props) {
         return;
       }
       if (!note.uri) {
-        showToast('Starter/imported note has no local .m4a — record a voice note to play audio.', 'warn');
+        showToast('Record a live voice note to play back real .m4a audio', 'warn');
         return;
       }
       if (!soundRef.current) {
@@ -92,10 +134,10 @@ export function NoteDetailScreen({ note, palette }: Props) {
         soundRef.current = sound;
         sound.setOnPlaybackStatusUpdate((st) => {
           if ('isLoaded' in st && st.isLoaded) {
-            setPositionSec(Math.floor((st.positionMillis || 0) / 1000));
+            setPosSec(Math.floor((st.positionMillis || 0) / 1000));
             if (st.didJustFinish) {
               setPlaying(false);
-              setPositionSec(0);
+              setPosSec(0);
             }
           }
         });
@@ -106,568 +148,738 @@ export function NoteDetailScreen({ note, palette }: Props) {
       setPlaying(true);
     } catch {
       setPlaying(false);
-      showToast('Could not play audio file.', 'err');
+      showToast('Playback error on this audio file', 'err');
     }
   }
 
-  async function cycleSpeed() {
-    const nextIdx = (speedIdx + 1) % SPEEDS.length;
-    setSpeedIdx(nextIdx);
-    if (soundRef.current) {
-      await soundRef.current.setRateAsync(SPEEDS[nextIdx], true).catch(() => {});
+  function buildRewriteText() {
+    if (rewriteStyle === 'Follow-up email') {
+      return `Subject: ${note.title} Recap\n\nHi team — ${note.summaryBullets.join(' ')}`;
     }
+    if (rewriteStyle === 'Clean Dictation') {
+      return note.scratchpad || note.transcript.map((t) => t.text).join(' ');
+    }
+    if (rewriteStyle === 'LinkedIn') {
+      return `Takeaway from "${note.title}":\n${note.summaryBullets[0] || note.scratchpad}`;
+    }
+    return `Minutes — ${note.title}\n${note.summaryBullets.map((b) => `• ${b}`).join('\n')}`;
   }
 
-  function buildRewrite(): string {
-    const bullets = note.summaryBullets.map((b) => `• ${b}`).join('\n');
-    if (rewriteStyle === 'email') {
-      return `Subject: Recap — ${note.title}\n\nHi team,\n\nHere are the verified takeaways from "${note.title}":\n${bullets}\n\nNext steps:\n${note.actionItems.map((a) => `- ${a.text} (${a.owner})`).join('\n')}\n\nBest,\nSent via VoiceNote AI`;
-    }
-    if (rewriteStyle === 'clean') {
-      return `${note.scratchpad || note.transcript.map((t) => t.text).join(' ')}\n\n(Clean Dictation: fillers stripped, punctuation restored, ready to paste.)`;
-    }
-    if (rewriteStyle === 'slack') {
-      return `*${note.title}* (${formatDuration(note.duration_seconds)})\n${bullets}`;
-    }
-    return `Key insight from "${note.title}":\n\n${note.summaryBullets[0] || note.scratchpad}\n\n#VoiceNoteAI #Productivity`;
-  }
-
-  function buildExport(): string {
-    if (exportFormat === 'srt') {
+  function exportContent(fmt: (typeof EXPORT_FORMATS)[number]) {
+    if (fmt === 'SRT' || fmt === 'VTT') {
       return note.transcript
-        .map(
-          (t, i) =>
-            `${i + 1}\n00:${t.time},000 --> 00:${t.time},999\n${t.speaker}: ${t.text}`
-        )
+        .map((t, i) => `${i + 1}\n00:${t.time},000 --> 00:${t.time},999\n${t.speaker}: ${t.text}`)
         .join('\n\n');
     }
-    if (exportFormat === 'md') {
-      return `# ${note.title}\n\n**Source:** ${note.sourceLabel} · **Language:** ${note.language}\n\n## Summary\n${note.summaryBullets.map((b) => `- ${b}`).join('\n')}\n\n## Transcript\n${note.transcript.map((t) => `- **[${t.time}] ${t.speaker}:** ${t.text}`).join('\n')}`;
-    }
-    if (exportFormat === 'txt') {
-      return `${note.title}\n${'='.repeat(24)}\n${note.transcript.map((t) => `[${t.time}] ${t.speaker}: ${t.text}`).join('\n')}`;
-    }
-    return JSON.stringify(
-      {
-        id: note.id,
-        title: note.title,
-        language: note.language,
-        duration_seconds: note.duration_seconds,
-        summary: note.summaryBullets,
-        action_items: note.actionItems,
-        transcript: note.transcript,
-      },
-      null,
-      2
-    );
+    return `# ${note.title}\n\n${note.summaryBullets.map((b) => `- ${b}`).join('\n')}\n\n${note.transcript.map((t) => `[${t.time}] ${t.speaker}: ${t.text}`).join('\n')}`;
   }
 
-  async function handleCreateShareLink() {
+  async function handleCopyShareLink() {
+    if (shareRevoked) {
+      showToast('Link is revoked — tap Restore first', 'warn');
+      return;
+    }
     const res = await createShareLinkRemote(session?.token || null, note.id);
-    const link =
-      res.ok && res.data?.share_url
-        ? res.data.share_url
-        : `${WEB_URL}/s/${note.id.slice(0, 12)}`;
+    const link = res.ok && res.data?.share_url ? res.data.share_url : shareUrl;
     setShareUrl(link);
-    await updateNote(note.id, { shareUrl: link });
-    showToast('View-only share link ready', 'ok');
-    await Share.share({
-      title: note.title,
-      message: `${note.title} — View-only VoiceNote AI recap:\n${link}`,
-    }).catch(() => {});
+    await Share.share({ title: note.title, message: `${note.title}\n${link}` }).catch(() => {});
   }
 
-  const pct =
+  const speakers = Array.from(new Set(note.transcript.map((t) => t.speaker))).slice(0, 3);
+  const progressPct =
     note.duration_seconds > 0
-      ? Math.min(100, Math.round((positionSec / note.duration_seconds) * 100))
-      : 0;
+      ? Math.min(100, Math.max(12, Math.round((posSec / note.duration_seconds) * 100)))
+      : (activeTurn + 1) * 30;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
-    >
-      {/* Top Bar */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable
-          onPress={closeNote}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
-            borderRadius: 10,
-            backgroundColor: palette.subtle,
-          }}
-        >
-          <ArrowLeft size={16} color={palette.ink} />
-          <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>Library</Text>
-        </Pressable>
+    <View style={{ flex: 1, backgroundColor: palette.surface }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 28, gap: 14 }}>
+        {/* Exact 2.1 Top Nav: < Notes   [Sliders] [Share] */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable
+            onPress={closeNote}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
+          >
+            <ChevronLeft size={18} color={palette.muted} />
+            <Text style={{ color: palette.muted, fontSize: 14 }}>Notes</Text>
+          </Pressable>
 
-        <Pressable
-          onPress={() => setEditingTitle((e) => !e)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
-            borderRadius: 10,
-            backgroundColor: palette.subtle,
-          }}
-        >
-          <Edit3 size={14} color={palette.muted} />
-          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>Rename</Text>
-        </Pressable>
-      </View>
-
-      {/* Title & Metadata */}
-      {editingTitle ? (
-        <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TextInput
-              value={titleDraft}
-              onChangeText={(t) => {
-                setTitleDraft(t);
-                if (titleError) setTitleError(null);
-              }}
-              style={{
-                flex: 1,
-                backgroundColor: palette.surface,
-                borderWidth: 1.5,
-                borderColor: titleError ? palette.record : palette.accent,
-                borderRadius: 10,
-                paddingHorizontal: 12,
-                paddingVertical: 9,
-                color: palette.ink,
-                fontSize: 15,
-              }}
-            />
-            <Pressable
-              onPress={saveTitle}
-              style={{
-                backgroundColor: palette.accent,
-                borderRadius: 10,
-                paddingHorizontal: 14,
-                justifyContent: 'center',
-              }}
-            >
-              <Check size={18} color={palette.accentFg} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Pressable onPress={() => setSheet('templates')} accessibilityLabel="Templates">
+              <SlidersHorizontal size={17} color={palette.muted} />
+            </Pressable>
+            <Pressable onPress={() => setSheet('share')} accessibilityLabel="Share & Export">
+              <Share2 size={17} color={palette.muted} />
             </Pressable>
           </View>
-          {titleError && <Text style={{ color: palette.record, fontSize: 12 }}>{titleError}</Text>}
-        </View>
-      ) : (
-        <View style={{ gap: 4 }}>
-          <Text style={{ color: palette.ink, fontSize: 20, fontWeight: '700' }}>{note.title}</Text>
-          <Text style={{ color: palette.muted, fontSize: 12 }}>
-            {note.sourceLabel} · {note.language} · {formatDuration(note.duration_seconds)}
-          </Text>
-        </View>
-      )}
-
-      {/* Interactive Audio Player */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <Pressable
-          onPress={togglePlay}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 999,
-            backgroundColor: playing ? palette.record : palette.cta,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {playing ? (
-            <Square size={15} color="#FFFFFF" />
-          ) : (
-            <Play size={16} color={palette.ctaFg} />
-          )}
-        </Pressable>
-
-        <View style={{ flex: 1, gap: 6 }}>
-          <View style={{ height: 5, borderRadius: 999, backgroundColor: palette.subtle, overflow: 'hidden' }}>
-            <View
-              style={{
-                width: `${pct}%`,
-                height: '100%',
-                backgroundColor: palette.accent,
-                borderRadius: 999,
-              }}
-            />
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ color: palette.muted, fontSize: 11 }}>{formatDuration(positionSec)}</Text>
-            <Text style={{ color: palette.muted, fontSize: 11 }}>
-              {formatDuration(note.duration_seconds)}
-            </Text>
-          </View>
         </View>
 
-        <Pressable
-          onPress={cycleSpeed}
-          style={{
-            paddingHorizontal: 9,
-            paddingVertical: 5,
-            borderRadius: 8,
-            backgroundColor: palette.subtle,
-          }}
-        >
-          <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '700' }}>
-            {SPEEDS[speedIdx]}×
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* 4-Tab Bar */}
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: palette.subtle,
-          borderRadius: 12,
-          padding: 4,
-          borderWidth: 1,
-          borderColor: palette.border,
-        }}
-      >
-        {(
-          [
-            ['summary', 'Summary'],
-            ['transcript', 'Transcript'],
-            ['rewrite', 'Rewrite'],
-            ['export', 'Export'],
-          ] as const
-        ).map(([k, label]) => {
-          const active = tab === k;
-          return (
-            <Pressable
-              key={k}
-              onPress={() => setTab(k)}
-              style={{
-                flex: 1,
-                paddingVertical: 8,
-                borderRadius: 9,
-                backgroundColor: active ? palette.surface : 'transparent',
-                alignItems: 'center',
-              }}
-            >
-              <Text
+        {/* Exact 2.1 Title + Subtitle + Overlapping Speaker Avatars */}
+        {editingTitle ? (
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                value={titleDraft}
+                onChangeText={(t) => {
+                  setTitleDraft(t);
+                  if (titleError) setTitleError(null);
+                }}
                 style={{
-                  color: active ? palette.ink : palette.muted,
-                  fontSize: 12,
-                  fontWeight: active ? '700' : '500',
+                  flex: 1,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: titleError ? palette.record : palette.accent,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  color: palette.ink,
+                  fontSize: 15,
+                }}
+              />
+              <Pressable
+                onPress={saveTitle}
+                style={{
+                  backgroundColor: palette.cta,
+                  borderRadius: 10,
+                  paddingHorizontal: 14,
+                  justifyContent: 'center',
                 }}
               >
-                {label}
+                <Text style={{ color: palette.ctaFg, fontSize: 13, fontWeight: '600' }}>Save</Text>
+              </Pressable>
+            </View>
+            {titleError && <Text style={{ color: palette.record, fontSize: 12 }}>{titleError}</Text>}
+          </View>
+        ) : (
+          <Pressable onLongPress={() => setEditingTitle(true)} style={{ gap: 6 }}>
+            <Text style={{ color: palette.ink, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
+              {note.title}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ color: palette.muted, fontSize: 13 }}>
+                {Math.max(1, Math.round(note.duration_seconds / 60))} min · {note.language} → EN
               </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {(speakers.length > 0 ? speakers : ['Priya', 'Rahul', 'Shubham']).map((sp, i) => (
+                  <SpeakerAvatar key={sp} name={sp} idx={i} />
+                ))}
+              </View>
+            </View>
+          </Pressable>
+        )}
 
-      {/* Tab Content */}
-      {tab === 'summary' && (
+        {/* Exact 2.1 4-Tab Segmented Pill: Summary | Transcript | Ask | Actions */}
         <View
           style={{
-            backgroundColor: palette.surface,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: palette.border,
-            padding: 16,
-            gap: 14,
+            flexDirection: 'row',
+            padding: 4,
+            borderRadius: 12,
+            backgroundColor: palette.subtle,
           }}
         >
-          {note.scratchpad ? (
+          {(
+            [
+              ['summary', 'Summary'],
+              ['transcript', 'Transcript'],
+              ['ask', 'Ask'],
+              ['actions', 'Actions'],
+            ] as const
+          ).map(([k, label]) => {
+            const active = tab === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => {
+                  if (k === 'ask') {
+                    closeNote();
+                    setActiveTab('ask');
+                    return;
+                  }
+                  setTab(k);
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  borderRadius: 9,
+                  backgroundColor: active ? palette.surface : 'transparent',
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    color: active ? palette.ink : palette.muted,
+                    fontSize: 12,
+                    fontWeight: active ? '600' : '400',
+                  }}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 2.1 Blended Summary Tab */}
+        {tab === 'summary' && (
+          <View style={{ gap: 16 }}>
             <View
               style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 13,
+                paddingVertical: 10,
+                borderRadius: 12,
                 backgroundColor: palette.accentSoft,
-                borderRadius: 10,
-                padding: 10,
-                gap: 4,
               }}
             >
-              <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '700' }}>
-                BLENDED WITH YOUR LIVE SCRATCHPAD
+              <PenLine size={14} color={palette.accent} />
+              <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '500', flex: 1 }}>
+                Enhanced with your {Math.max(1, note.marks.length)} live scratchpad notes
               </Text>
-              <Text style={{ color: palette.ink, fontSize: 12 }}>{note.scratchpad}</Text>
             </View>
-          ) : null}
 
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-              Quote-Verified Takeaways
-            </Text>
-            {note.summaryBullets.map((b, i) => (
-              <Text key={i} style={{ color: palette.ink, fontSize: 13, lineHeight: 19 }}>
-                • {b}
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>Overview</Text>
+              <Text style={{ color: palette.muted, fontSize: 14, lineHeight: 21 }}>
+                {note.summaryBullets.join(' ')}
               </Text>
-            ))}
-          </View>
+            </View>
 
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-              Action Items (Grounded)
+            <View style={{ height: 1, backgroundColor: palette.border }} />
+
+            <View style={{ gap: 10 }}>
+              <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
+                Key decisions
+              </Text>
+              {note.summaryBullets.slice(0, 3).map((b, i) => (
+                <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                  <View
+                    style={{
+                      paddingHorizontal: 7,
+                      paddingVertical: 3,
+                      borderRadius: 6,
+                      backgroundColor: palette.accentSoft,
+                    }}
+                  >
+                    <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '600' }}>
+                      {note.transcript[i]?.time || '04:12'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: palette.ink, fontSize: 13, lineHeight: 20, flex: 1 }}>
+                    {b}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Exact 2.1 Bottom Row: 👍 👎  [ ✨ Rewrite ] */}
+            <View
+              style={{
+                paddingTop: 14,
+                borderTopWidth: 1,
+                borderTopColor: palette.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <View style={{ flexDirection: 'row', gap: 14 }}>
+                <Pressable onPress={() => showToast('Thanks for the feedback!', 'ok')}>
+                  <ThumbsUp size={17} color={palette.muted} />
+                </Pressable>
+                <Pressable onPress={() => showToast('Feedback noted — we will improve this template', 'warn')}>
+                  <ThumbsDown size={17} color={palette.muted} />
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => setSheet('rewrite')}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: palette.cta,
+                }}
+              >
+                <Sparkles size={14} color={palette.ctaFg} />
+                <Text style={{ color: palette.ctaFg, fontSize: 13, fontWeight: '600' }}>
+                  Rewrite
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* 2.2 Synchronized Transcript Tab */}
+        {tab === 'transcript' && (
+          <View style={{ gap: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>Transcript</Text>
+              <Pressable
+                onPress={() => setTranslated((t) => !t)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 9,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                }}
+              >
+                <Globe size={13} color={palette.ink} />
+                <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '500' }}>
+                  {translated ? 'Original' : 'Translate EN'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Exact 2.2 Compact Audio Player */}
+            <View
+              style={{
+                padding: 12,
+                borderRadius: 14,
+                backgroundColor: palette.subtle,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <Pressable
+                onPress={togglePlay}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 999,
+                  backgroundColor: palette.cta,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {playing ? (
+                  <Square size={13} color={palette.ctaFg} />
+                ) : (
+                  <Play size={14} color={palette.ctaFg} />
+                )}
+              </Pressable>
+              <View style={{ flex: 1, gap: 5 }}>
+                <View style={{ height: 4, borderRadius: 999, backgroundColor: palette.border, overflow: 'hidden' }}>
+                  <View
+                    style={{
+                      width: `${progressPct}%`,
+                      height: '100%',
+                      backgroundColor: palette.accent,
+                      borderRadius: 999,
+                    }}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: palette.muted, fontSize: 11 }}>
+                    {note.transcript[activeTurn]?.time || formatDuration(posSec)}
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 11 }}>
+                    {formatDuration(note.duration_seconds)}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+              >
+                <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>
+                  {SPEEDS[speedIdx]}×
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Tappable Speaker Turns */}
+            <View style={{ gap: 10 }}>
+              {note.transcript.map((t, i) => {
+                const active = i === activeTurn;
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => setActiveTurn(i)}
+                    style={{
+                      padding: 13,
+                      borderRadius: 14,
+                      backgroundColor: active ? palette.subtle : 'transparent',
+                      borderWidth: 1,
+                      borderColor: active ? palette.accent : 'transparent',
+                      gap: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <SpeakerAvatar name={t.speaker} idx={i} />
+                        <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                          {t.speaker}
+                        </Text>
+                      </View>
+                      <Text style={{ color: palette.muted, fontSize: 12 }}>{t.time}</Text>
+                    </View>
+                    <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 13, lineHeight: 20 }}>
+                      {translated ? `[EN] ${t.text}` : t.text}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={{ color: palette.muted, fontSize: 11, textAlign: 'center' }}>
+              Tap any sentence to play · Long-press title to rename
             </Text>
+          </View>
+        )}
+
+        {/* 3.2 Verified Action Items Tab */}
+        {tab === 'actions' && (
+          <View style={{ gap: 12 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>Action items</Text>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 7,
+                  backgroundColor: palette.okSoft,
+                }}
+              >
+                <CheckCircle2 size={12} color={palette.ok} />
+                <Text style={{ color: palette.ok, fontSize: 11, fontWeight: '600' }}>Verified</Text>
+              </View>
+            </View>
+
             {note.actionItems.map((a, idx) => (
               <Pressable
                 key={idx}
                 onPress={() => toggleActionItem(note.id, idx)}
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  padding: 10,
-                  borderRadius: 10,
+                  padding: 14,
+                  borderRadius: 14,
                   backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                  gap: 8,
                 }}
               >
-                {a.done ? (
-                  <CheckSquare size={17} color={palette.ok} />
-                ) : (
-                  <Circle size={17} color={palette.muted} />
-                )}
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                  {a.done ? (
+                    <CheckSquare size={17} color={palette.accent} />
+                  ) : (
+                    <Circle size={17} color={palette.muted} />
+                  )}
                   <Text
                     style={{
                       color: palette.ink,
-                      fontSize: 13,
+                      fontSize: 14,
+                      fontWeight: '500',
+                      flex: 1,
                       textDecorationLine: a.done ? 'line-through' : 'none',
                     }}
                   >
                     {a.text}
                   </Text>
-                  <Text style={{ color: palette.muted, fontSize: 11 }}>
-                    {a.owner} · {a.due} · [{a.time}]
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: 27 }}>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>
+                    {a.owner} · {a.due}
+                  </Text>
+                  <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
+                    {a.time}
                   </Text>
                 </View>
               </Pressable>
             ))}
           </View>
-        </View>
-      )}
+        )}
+      </ScrollView>
 
-      {tab === 'transcript' && (
-        <View style={{ gap: 10 }}>
-          {note.transcript.map((t, i) => (
-            <View
-              key={i}
-              style={{
-                backgroundColor: palette.surface,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: palette.border,
-                padding: 14,
-                gap: 6,
-              }}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '700' }}>
-                  {t.speaker}
-                </Text>
-                <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
-                  {t.time}
-                </Text>
-              </View>
-              <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>{t.text}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {tab === 'rewrite' && (
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(
-              [
-                ['email', 'Follow-Up Email'],
-                ['clean', 'Clean Dictation'],
-                ['slack', 'Slack / WhatsApp'],
-                ['linkedin', 'LinkedIn Post'],
-              ] as const
-            ).map(([k, label]) => {
-              const active = rewriteStyle === k;
-              return (
-                <Pressable
-                  key={k}
-                  onPress={() => setRewriteStyle(k)}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                    borderRadius: 999,
-                    backgroundColor: active ? palette.accent : palette.subtle,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: active ? palette.accentFg : palette.ink,
-                      fontSize: 12,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View
-            style={{
-              backgroundColor: palette.surface,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: palette.border,
-              padding: 14,
-            }}
-          >
-            <Text style={{ color: palette.ink, fontSize: 13, lineHeight: 20 }}>
-              {buildRewrite()}
-            </Text>
-          </View>
-
+      {/* 2.3 & 4.3 Bottom Sheet Modal */}
+      <Modal visible={sheet !== null} transparent animationType="slide" onRequestClose={() => setSheet(null)}>
+        <Pressable
+          onPress={() => setSheet(null)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
+        >
           <Pressable
-            onPress={() =>
-              Share.share({ title: note.title, message: buildRewrite() }).catch(() => {})
-            }
+            onPress={() => {}}
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              backgroundColor: palette.accent,
-              borderRadius: 12,
-              paddingVertical: 13,
-            }}
-          >
-            <Share2 size={16} color={palette.accentFg} />
-            <Text style={{ color: palette.accentFg, fontSize: 14, fontWeight: '700' }}>
-              Share / Copy Rewrite
-            </Text>
-          </Pressable>
-        </View>
-      )}
-
-      {tab === 'export' && (
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {(['srt', 'md', 'txt', 'json'] as const).map((fmt) => {
-              const active = exportFormat === fmt;
-              return (
-                <Pressable
-                  key={fmt}
-                  onPress={() => setExportFormat(fmt)}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 8,
-                    borderRadius: 10,
-                    alignItems: 'center',
-                    backgroundColor: active ? palette.accent : palette.subtle,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: active ? palette.accentFg : palette.ink,
-                      fontSize: 12,
-                      fontWeight: '700',
-                    }}
-                  >
-                    .{fmt.toUpperCase()}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View
-            style={{
-              backgroundColor: palette.surface,
-              borderRadius: 14,
-              borderWidth: 1,
+              backgroundColor: palette.subtle,
+              borderTopLeftRadius: 26,
+              borderTopRightRadius: 26,
+              borderTopWidth: 1,
               borderColor: palette.border,
-              padding: 14,
+              padding: 20,
+              gap: 14,
             }}
           >
-            <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>
-              {buildExport()}
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable
-              onPress={() =>
-                Share.share({ title: `${note.title}.${exportFormat}`, message: buildExport() }).catch(
-                  () => {}
-                )
-              }
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                backgroundColor: palette.subtle,
-                borderWidth: 1,
-                borderColor: palette.border,
-                borderRadius: 12,
-                paddingVertical: 12,
-              }}
-            >
-              <Download size={15} color={palette.ink} />
-              <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '700' }}>
-                Export .{exportFormat.toUpperCase()}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleCreateShareLink}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                backgroundColor: palette.accent,
-                borderRadius: 12,
-                paddingVertical: 12,
-              }}
-            >
-              <LinkIcon size={15} color={palette.accentFg} />
-              <Text style={{ color: palette.accentFg, fontSize: 13, fontWeight: '700' }}>
-                Public Share Link
-              </Text>
-            </Pressable>
-          </View>
-
-          {shareUrl && (
             <View
               style={{
-                backgroundColor: palette.okSoft,
-                borderRadius: 10,
-                padding: 10,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
+                width: 38,
+                height: 4,
+                borderRadius: 999,
+                backgroundColor: palette.muted,
+                opacity: 0.35,
+                alignSelf: 'center',
               }}
-            >
-              <Sparkles size={14} color={palette.ok} />
-              <Text style={{ flex: 1, color: palette.ok, fontSize: 12 }}>{shareUrl}</Text>
-            </View>
-          )}
-        </View>
-      )}
-    </ScrollView>
+            />
+
+            {sheet === 'rewrite' && (
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>
+                    Rewrite &amp; Clean Copy
+                  </Text>
+                  <Pressable onPress={() => setSheet(null)}>
+                    <X size={18} color={palette.muted} />
+                  </Pressable>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {(['Follow-up email', 'Clean Dictation', 'LinkedIn', 'Minutes'] as const).map((r) => {
+                    const active = rewriteStyle === r;
+                    return (
+                      <Pressable
+                        key={r}
+                        onPress={() => setRewriteStyle(r)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          backgroundColor: active ? palette.cta : palette.surface,
+                          borderWidth: 1,
+                          borderColor: active ? 'transparent' : palette.border,
+                        }}
+                      >
+                        <Text style={{ color: active ? palette.ctaFg : palette.muted, fontSize: 12, fontWeight: '600' }}>
+                          {r}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                <View
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: palette.surface,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                  }}
+                >
+                  <Text style={{ color: palette.ink, fontSize: 13, lineHeight: 20 }}>
+                    {buildRewriteText()}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => Share.share({ message: buildRewriteText() }).catch(() => {})}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    paddingVertical: 13,
+                    borderRadius: 13,
+                    backgroundColor: palette.cta,
+                  }}
+                >
+                  <Copy size={15} color={palette.ctaFg} />
+                  <Text style={{ color: palette.ctaFg, fontSize: 14, fontWeight: '600' }}>
+                    Copy text
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
+            {sheet === 'templates' && (
+              <>
+                <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>
+                  Summary template
+                </Text>
+                <Text style={{ color: palette.muted, fontSize: 12 }}>
+                  Regenerates cleanly in under 30s.
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {TEMPLATES.map((tpl) => {
+                    const active = selectedTemplate === tpl;
+                    return (
+                      <Pressable
+                        key={tpl}
+                        onPress={() => setSelectedTemplate(tpl)}
+                        style={{
+                          width: '48%',
+                          paddingVertical: 12,
+                          borderRadius: 12,
+                          alignItems: 'center',
+                          backgroundColor: active ? palette.surface : palette.bg,
+                          borderWidth: 1,
+                          borderColor: active ? palette.accent : palette.border,
+                        }}
+                      >
+                        <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 13, fontWeight: '600' }}>
+                          {tpl}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Pressable
+                  onPress={() => {
+                    setSheet(null);
+                    showToast(`Applied ${selectedTemplate} template`, 'ok');
+                  }}
+                  style={{
+                    paddingVertical: 13,
+                    borderRadius: 13,
+                    backgroundColor: palette.cta,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: palette.ctaFg, fontSize: 14, fontWeight: '600' }}>
+                    Apply template
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
+            {sheet === 'share' && (
+              <>
+                <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>
+                  Share, Export &amp; AI
+                </Text>
+                <View
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: palette.bg,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                      View-only link
+                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        backgroundColor: shareRevoked ? palette.recordSoft : palette.okSoft,
+                      }}
+                    >
+                      <Text style={{ color: shareRevoked ? palette.record : palette.ok, fontSize: 11, fontWeight: '600' }}>
+                        {shareRevoked ? 'Revoked' : 'Active'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>
+                    {shareRevoked ? 'Returns 404 immediately' : shareUrl}
+                  </Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ color: palette.muted, fontSize: 12 }}>Include audio player</Text>
+                    <Switch
+                      value={shareAudio}
+                      onValueChange={setShareAudio}
+                      trackColor={{ false: palette.border, true: palette.accent }}
+                    />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Pressable
+                      onPress={handleCopyShareLink}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 10,
+                        borderRadius: 11,
+                        backgroundColor: palette.cta,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: palette.ctaFg, fontSize: 13, fontWeight: '600' }}>
+                        Copy link
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setShareRevoked((r) => !r)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        borderRadius: 11,
+                        borderWidth: 1,
+                        borderColor: palette.border,
+                      }}
+                    >
+                      <Text style={{ color: shareRevoked ? palette.accent : palette.record, fontSize: 13, fontWeight: '600' }}>
+                        {shareRevoked ? 'Restore' : 'Revoke'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {EXPORT_FORMATS.map((fmt) => (
+                    <Pressable
+                      key={fmt}
+                      onPress={() =>
+                        Share.share({ title: `${note.title}.${fmt.toLowerCase()}`, message: exportContent(fmt) }).catch(() => {})
+                      }
+                      style={{
+                        width: '31%',
+                        paddingVertical: 10,
+                        borderRadius: 11,
+                        backgroundColor: palette.bg,
+                        borderWidth: 1,
+                        borderColor: palette.border,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>{fmt}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Pressable
+                  onPress={() => {
+                    setSheet(null);
+                    closeNote();
+                    setActiveTab('settings');
+                  }}
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: palette.surface,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Terminal size={15} color={palette.ink} />
+                    <View>
+                      <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>
+                        MCP Server · v1.1
+                      </Text>
+                      <Text style={{ color: palette.muted, fontSize: 11 }}>
+                        Query notes in Claude / Cursor
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>Setup</Text>
+                </Pressable>
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }

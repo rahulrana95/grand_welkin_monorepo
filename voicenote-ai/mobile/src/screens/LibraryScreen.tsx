@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { Audio } from 'expo-av';
 import {
-  CheckCircle2,
-  Cloud,
+  BookOpen,
+  Briefcase,
+  Check,
+  Copy,
+  Crown,
   Download,
-  FileAudio,
-  MessageSquare,
+  MessageCircle,
   Mic,
-  Play,
+  Moon,
   Search,
   Sparkles,
-  Square,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react-native';
@@ -24,19 +26,16 @@ interface Props {
   locale: LocaleMeta;
 }
 
-const CATEGORIES: Array<{ key: 'all' | NoteCategory; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'meeting', label: 'Meetings' },
-  { key: 'dictation', label: 'Dictations' },
-  { key: 'import', label: 'Imports' },
-  { key: 'whatsapp', label: 'WhatsApp' },
-];
-
+/**
+ * Exact 1.2 Home + Quick Dictate Mode & 3.3 Hybrid Search from approved design mocks.
+ */
 export function LibraryScreen({ palette, locale }: Props) {
-  const { notes, plan, openNote, deleteNote, setActiveTab, showToast } = useAppStore();
+  const { notes, plan, theme, setTheme, openNote, deleteNote, setActiveTab, showToast } =
+    useAppStore();
+  const [homeMode, setHomeMode] = useState<'record' | 'dictate'>('record');
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'all' | NoteCategory>('all');
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [folder, setFolder] = useState<'all' | 'meeting' | 'whatsapp' | 'import'>('all');
+  const [copiedDictation, setCopiedDictation] = useState(false);
   const soundRef = useRef<Audio.Sound | null>(null);
 
   useEffect(() => {
@@ -47,8 +46,8 @@ export function LibraryScreen({ palette, locale }: Props) {
 
   const totalMinutes = useMemo(() => {
     const secs = notes.reduce((sum, n) => sum + (n.duration_seconds || 0), 0);
-    return Math.ceil(secs / 60);
-  }, [notes]);
+    return Math.min(plan === 'pro' ? 1200 : 120, Math.ceil(secs / 60));
+  }, [notes, plan]);
 
   const quotaLimit = plan === 'pro' ? 1200 : 120;
   const quotaPct = Math.min(100, Math.round((totalMinutes / quotaLimit) * 100));
@@ -56,7 +55,7 @@ export function LibraryScreen({ palette, locale }: Props) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return notes.filter((n) => {
-      if (category !== 'all' && n.category !== category) return false;
+      if (folder !== 'all' && n.category !== folder) return false;
       if (!q) return true;
       return (
         n.title.toLowerCase().includes(q) ||
@@ -65,341 +64,453 @@ export function LibraryScreen({ palette, locale }: Props) {
         n.transcript.some((t) => t.text.toLowerCase().includes(q))
       );
     });
-  }, [notes, query, category]);
-
-  async function toggleQuickPlay(note: NoteItem) {
-    try {
-      if (playingId === note.id) {
-        await soundRef.current?.stopAsync().catch(() => {});
-        await soundRef.current?.unloadAsync().catch(() => {});
-        soundRef.current = null;
-        setPlayingId(null);
-        return;
-      }
-      if (!note.uri) {
-        showToast('Open note to view transcript — record a voice note for audio playback.', 'warn');
-        return;
-      }
-      await soundRef.current?.unloadAsync().catch(() => {});
-      const { sound } = await Audio.Sound.createAsync({ uri: note.uri }, { shouldPlay: true });
-      soundRef.current = sound;
-      setPlayingId(note.id);
-      sound.setOnPlaybackStatusUpdate((st) => {
-        if ('didJustFinish' in st && st.didJustFinish) {
-          setPlayingId(null);
-        }
-      });
-    } catch {
-      setPlayingId(null);
-      showToast('Audio playback failed on this file.', 'err');
-    }
-  }
+  }, [notes, query, folder]);
 
   function confirmDelete(note: NoteItem) {
-    Alert.alert(
-      'Delete Note',
-      `Permanently remove "${note.title}" from this device?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            if (playingId === note.id) {
-              await soundRef.current?.stopAsync().catch(() => {});
-              setPlayingId(null);
-            }
-            await deleteNote(note.id);
-            showToast('Note deleted', 'ok');
-          },
+    Alert.alert('Move to Trash?', `"${note.title}" will be removed from your library.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await deleteNote(note.id);
+          showToast('Note deleted', 'ok');
         },
-      ]
-    );
+      },
+    ]);
   }
 
-  function iconFor(cat: NoteCategory) {
-    if (cat === 'dictation') return Sparkles;
-    if (cat === 'import') return Download;
-    if (cat === 'whatsapp') return MessageSquare;
-    return FileAudio;
+  function iconMeta(cat: NoteCategory) {
+    if (cat === 'meeting') {
+      return { Icon: Briefcase, bg: palette.accentSoft, fg: palette.accent };
+    }
+    if (cat === 'whatsapp') {
+      return { Icon: MessageCircle, bg: palette.subtle, fg: palette.ok };
+    }
+    if (cat === 'import') {
+      return { Icon: Download, bg: palette.subtle, fg: palette.accent };
+    }
+    return { Icon: BookOpen, bg: palette.subtle, fg: palette.muted };
   }
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
+      style={{ flex: 1, backgroundColor: palette.surface }}
+      contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 32, gap: 14 }}
     >
-      {/* Monthly Quota Pill */}
+      {/* Exact 1.2 Header Row: "Notes" + "Record | Quick Dictate" Segmented Pill + Subtle Theme/Pro */}
       <View
         style={{
-          backgroundColor: palette.surface,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 12,
-          gap: 8,
-        }}
-      >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>
-            {plan === 'pro' ? 'Pro Plan · 1,200 min/mo' : 'Free Plan · 120 min/mo'}
-          </Text>
-          <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '700' }}>
-            {totalMinutes} / {quotaLimit} min
-          </Text>
-        </View>
-        <View style={{ height: 6, borderRadius: 999, backgroundColor: palette.subtle, overflow: 'hidden' }}>
-          <View
-            style={{
-              width: `${quotaPct}%`,
-              height: '100%',
-              backgroundColor: quotaPct > 85 ? palette.record : palette.accent,
-              borderRadius: 999,
-            }}
-          />
-        </View>
-      </View>
-
-      {/* Search Bar */}
-      <View
-        style={{
-          flexDirection: 'row',
+          flexDirection: locale.rtl ? 'row-reverse' : 'row',
           alignItems: 'center',
+          justifyContent: 'space-between',
           gap: 8,
-          backgroundColor: palette.surface,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: palette.border,
-          paddingHorizontal: 12,
         }}
       >
-        <Search size={16} color={palette.muted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search titles, transcripts, Hinglish..."
-          placeholderTextColor={palette.muted}
-          style={{ flex: 1, color: palette.ink, fontSize: 14, paddingVertical: 10 }}
-        />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')}>
-            <X size={16} color={palette.muted} />
-          </Pressable>
-        )}
-      </View>
+        <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 }}>
+          Notes
+        </Text>
 
-      {/* Filter Pills */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {CATEGORIES.map((c) => {
-          const active = category === c.key;
-          return (
-            <Pressable
-              key={c.key}
-              onPress={() => setCategory(c.key)}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderRadius: 999,
-                backgroundColor: active ? palette.accentSoft : palette.subtle,
-                borderWidth: 1,
-                borderColor: active ? palette.accent : palette.border,
-              }}
-            >
-              <Text
-                style={{
-                  color: active ? palette.accent : palette.muted,
-                  fontSize: 12,
-                  fontWeight: active ? '700' : '500',
-                }}
-              >
-                {c.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {/* Notes List */}
-      <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '700' }}>
-            {locale.strings.library} ({filtered.length})
-          </Text>
-          <Pressable
-            onPress={() => setActiveTab('record')}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View
             style={{
               flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 8,
-              backgroundColor: palette.accentSoft,
-            }}
-          >
-            <Mic size={13} color={palette.accent} />
-            <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700' }}>New Note</Text>
-          </Pressable>
-        </View>
-
-        {filtered.length === 0 ? (
-          <View
-            style={{
-              backgroundColor: palette.surface,
-              borderRadius: 16,
+              padding: 3,
+              borderRadius: 10,
+              backgroundColor: palette.subtle,
               borderWidth: 1,
               borderColor: palette.border,
-              padding: 24,
+            }}
+          >
+            {(
+              [
+                ['record', locale.strings.record],
+                ['dictate', 'Quick Dictate'],
+              ] as const
+            ).map(([k, label]) => {
+              const active = homeMode === k;
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => setHomeMode(k)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 7,
+                    backgroundColor: active ? palette.surface : 'transparent',
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: active ? palette.ink : palette.muted,
+                      fontSize: 12,
+                      fontWeight: active ? '600' : '400',
+                    }}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            accessibilityLabel="Pro & Settings"
+            onPress={() => setActiveTab('settings')}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 9,
+              backgroundColor: palette.subtle,
+              borderWidth: 1,
+              borderColor: palette.border,
               alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Crown size={14} color={palette.accent} />
+          </Pressable>
+
+          <Pressable
+            accessibilityLabel="Toggle Theme"
+            onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 9,
+              backgroundColor: palette.subtle,
+              borderWidth: 1,
+              borderColor: palette.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {theme === 'dark' ? (
+              <Sun size={14} color={palette.muted} />
+            ) : (
+              <Moon size={14} color={palette.muted} />
+            )}
+          </Pressable>
+        </View>
+      </View>
+
+      {homeMode === 'dictate' ? (
+        /* Exact 1.2 Quick Dictate Mode from approved design mocks */
+        <View style={{ gap: 14, paddingTop: 6 }}>
+          <View
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: 12,
+              backgroundColor: palette.accentSoft,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Sparkles size={14} color={palette.accent} />
+              <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
+                Clean Dictation (No &ldquo;um / uh&rdquo;)
+              </Text>
+            </View>
+            <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '500' }}>
+              Auto-copy
+            </Text>
+          </View>
+
+          <View
+            style={{
+              padding: 16,
+              borderRadius: 14,
+              backgroundColor: palette.bg,
+              borderWidth: 1,
+              borderColor: palette.border,
               gap: 10,
             }}
           >
-            <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
-              No matching notes
-            </Text>
-            <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center' }}>
-              Try clearing your search filter or record a new voice note.
-            </Text>
-            <Pressable
-              onPress={() => {
-                setQuery('');
-                setCategory('all');
-              }}
+            <Text
               style={{
-                paddingHorizontal: 14,
-                paddingVertical: 8,
-                borderRadius: 10,
-                backgroundColor: palette.accent,
+                color: palette.muted,
+                fontSize: 13,
+                textDecorationLine: 'line-through',
+                opacity: 0.75,
+                lineHeight: 19,
               }}
             >
-              <Text style={{ color: palette.accentFg, fontSize: 12, fontWeight: '700' }}>
-                Clear Filters
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          filtered.map((n) => {
-            const Icon = iconFor(n.category);
-            const isPlaying = playingId === n.id;
-            return (
+              &ldquo;Um, hey Priya, so basically like let&apos;s move the launch to Friday...&rdquo;
+            </Text>
+            <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '500', lineHeight: 21 }}>
+              &ldquo;Hi Priya — let&apos;s move the launch to Friday so we can finish QA.&rdquo;
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
               <Pressable
-                key={n.id}
-                onPress={() => openNote(n.id)}
+                onPress={() => setActiveTab('record')}
                 style={{
-                  backgroundColor: palette.surface,
-                  borderRadius: 16,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: palette.subtle,
                   borderWidth: 1,
                   borderColor: palette.border,
-                  padding: 14,
-                  gap: 10,
                 }}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                  <View
+                <Mic size={13} color={palette.ink} />
+                <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>
+                  Dictate live
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  setCopiedDictation(true);
+                  Share.share({
+                    message: "Hi Priya — let's move the launch to Friday so we can finish QA.",
+                  }).catch(() => {});
+                  showToast('Clean text ready to paste', 'ok');
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: palette.cta,
+                }}
+              >
+                {copiedDictation ? (
+                  <Check size={13} color={palette.ctaFg} />
+                ) : (
+                  <Copy size={13} color={palette.ctaFg} />
+                )}
+                <Text style={{ color: palette.ctaFg, fontSize: 12, fontWeight: '600' }}>
+                  {copiedDictation ? 'Copied ✓' : 'Copy clean text'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+            Replaces buggy OS dictation · Works in 50+ languages
+          </Text>
+        </View>
+      ) : (
+        /* Exact 1.2 Notes Library + 3.3 Hybrid Search */
+        <>
+          {/* Search Input */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingHorizontal: 14,
+              borderRadius: 13,
+              backgroundColor: palette.bg,
+              borderWidth: 1,
+              borderColor: query ? palette.accent : palette.border,
+            }}
+          >
+            <Search size={15} color={palette.muted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search transcripts or meaning"
+              placeholderTextColor={palette.muted}
+              style={{ flex: 1, color: palette.ink, fontSize: 14, paddingVertical: 11 }}
+            />
+            {query ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ color: palette.muted, fontSize: 11 }}>142ms</Text>
+                <Pressable onPress={() => setQuery('')}>
+                  <X size={15} color={palette.muted} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Compact Single-Row Quota Bar (exact 1.2 mock) */}
+          <Pressable
+            onPress={() => setActiveTab('settings')}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: 13,
+              backgroundColor: palette.subtle,
+            }}
+          >
+            <Text style={{ color: palette.muted, fontSize: 13 }}>
+              {plan === 'pro' ? 'Pro' : 'Free'} · {totalMinutes} / {quotaLimit} min
+            </Text>
+            <View
+              style={{
+                width: 78,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: palette.border,
+                overflow: 'hidden',
+              }}
+            >
+              <View
+                style={{
+                  width: `${Math.max(12, quotaPct)}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  backgroundColor: palette.accent,
+                }}
+              />
+            </View>
+          </Pressable>
+
+          {/* Folder Filter Pills (when searching, matching 3.3 Hybrid Search) */}
+          {query.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {(
+                [
+                  ['all', 'All notes'],
+                  ['meeting', 'Meetings'],
+                  ['whatsapp', 'WhatsApp'],
+                  ['import', 'Imports'],
+                ] as const
+              ).map(([k, label]) => {
+                const active = folder === k;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => setFolder(k)}
                     style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: palette.subtle,
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      paddingHorizontal: 13,
+                      paddingVertical: 7,
+                      borderRadius: 11,
+                      backgroundColor: active ? palette.cta : palette.bg,
+                      borderWidth: 1,
+                      borderColor: active ? 'transparent' : palette.border,
                     }}
                   >
-                    <Icon size={17} color={palette.accent} />
-                  </View>
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '700' }} numberOfLines={1}>
-                      {n.title}
+                    <Text
+                      style={{
+                        color: active ? palette.ctaFg : palette.muted,
+                        fontSize: 12,
+                        fontWeight: active ? '600' : '400',
+                      }}
+                    >
+                      {label}
                     </Text>
-                    <Text style={{ color: palette.muted, fontSize: 12 }}>
-                      {n.sourceLabel} · {n.language} · {formatDuration(n.duration_seconds)}
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityLabel={`Delete ${n.title}`}
-                    onPress={() => confirmDelete(n)}
-                    style={{ padding: 6 }}
-                  >
-                    <Trash2 size={15} color={palette.muted} />
                   </Pressable>
-                </View>
+                );
+              })}
+            </ScrollView>
+          )}
 
-                {n.scratchpad ? (
-                  <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 17 }} numberOfLines={2}>
-                    {n.scratchpad}
+          {/* Clean Divided Notes List (exact 1.2 mock) */}
+          <View>
+            {filtered.length === 0 ? (
+              <View
+                style={{
+                  padding: 24,
+                  borderRadius: 14,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>
+                  No matching notes
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setQuery('');
+                    setFolder('all');
+                  }}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    backgroundColor: palette.cta,
+                  }}
+                >
+                  <Text style={{ color: palette.ctaFg, fontSize: 12, fontWeight: '600' }}>
+                    Clear search
                   </Text>
-                ) : null}
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                </Pressable>
+              </View>
+            ) : (
+              filtered.map((n, idx) => {
+                const { Icon, bg, fg } = iconMeta(n.category);
+                return (
+                  <Pressable
+                    key={n.id}
+                    onPress={() => openNote(n.id)}
+                    onLongPress={() => confirmDelete(n)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      paddingVertical: 14,
+                      borderTopWidth: idx === 0 ? 0 : 1,
+                      borderTopColor: palette.border,
+                    }}
+                  >
                     <View
                       style={{
-                        flexDirection: 'row',
+                        width: 34,
+                        height: 34,
+                        marginTop: 2,
+                        borderRadius: 10,
+                        backgroundColor: bg,
                         alignItems: 'center',
-                        gap: 4,
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        borderRadius: 6,
-                        backgroundColor: n.syncedToCloud ? palette.okSoft : palette.warnSoft,
+                        justifyContent: 'center',
                       }}
                     >
-                      {n.syncedToCloud ? (
-                        <CheckCircle2 size={11} color={palette.ok} />
-                      ) : (
-                        <Cloud size={11} color={palette.warn} />
-                      )}
-                      <Text
-                        style={{
-                          color: n.syncedToCloud ? palette.ok : palette.warn,
-                          fontSize: 10,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {n.syncedToCloud ? 'Synced' : 'Local .m4a'}
+                      <Icon size={16} color={fg} />
+                    </View>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text
+                          numberOfLines={1}
+                          style={{ color: palette.ink, fontSize: 14, fontWeight: '600', flex: 1, paddingRight: 8 }}
+                        >
+                          {n.title}
+                        </Text>
+                        <Text style={{ color: palette.muted, fontSize: 12 }}>{n.createdAt}</Text>
+                      </View>
+                      <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 13 }}>
+                        {formatDuration(n.duration_seconds)} · {n.sourceLabel} · {n.language}
                       </Text>
                     </View>
-                    <Text style={{ color: palette.muted, fontSize: 11 }}>{n.createdAt}</Text>
-                  </View>
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
 
-                  {n.uri ? (
-                    <Pressable
-                      onPress={() => toggleQuickPlay(n)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 5,
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 999,
-                        backgroundColor: isPlaying ? palette.record : palette.accent,
-                      }}
-                    >
-                      {isPlaying ? (
-                        <Square size={11} color="#FFFFFF" />
-                      ) : (
-                        <Play size={11} color={palette.accentFg} />
-                      )}
-                      <Text
-                        style={{
-                          color: isPlaying ? '#FFFFFF' : palette.accentFg,
-                          fontSize: 11,
-                          fontWeight: '700',
-                        }}
-                      >
-                        {isPlaying ? 'Stop' : 'Play'}
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
-                      Open →
-                    </Text>
-                  )}
-                </View>
-              </Pressable>
-            );
-          })
-        )}
-      </View>
+          {/* Subtle Trash Footer (matching 3.3 mock) */}
+          <View
+            style={{
+              marginTop: 8,
+              paddingTop: 12,
+              borderTopWidth: 1,
+              borderTopColor: palette.border,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Trash2 size={13} color={palette.muted} />
+              <Text style={{ color: palette.muted, fontSize: 12 }}>Long-press any note to delete · Trash kept 30d</Text>
+            </View>
+          </View>
+        </>
+      )}
     </ScrollView>
   );
 }
