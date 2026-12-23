@@ -96,7 +96,7 @@ export function AuthScreen({ palette }: Props) {
           expiresAt: Date.now() + 40 * 24 * 60 * 60 * 1000,
           authMode: 'backend',
         },
-        res.data.is_first_time
+        false
       );
       showToast('Signed in · 40-day session active', 'ok');
     } else {
@@ -118,7 +118,7 @@ export function AuthScreen({ palette }: Props) {
         expiresAt: Date.now() + 40 * 24 * 60 * 60 * 1000,
         authMode: 'emulator_verified',
       },
-      true
+      false
     );
     showToast(`Signed in as ${check.normalized} (40-day session)`, 'ok');
   }

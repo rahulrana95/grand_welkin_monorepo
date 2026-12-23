@@ -1,146 +1,201 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
 import {
-  ArrowLeft,
-  ArrowRight,
+  Bell,
   BookOpen,
-  CheckCircle2,
+  Briefcase,
+  Check,
   Globe,
-  MessageSquare,
   Mic,
-  ShieldCheck,
-  Sparkles,
+  PenLine,
+  Shield,
 } from 'lucide-react-native';
 import type { Palette } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
-import { completeOnboardingRemote } from '../services/api';
 
 interface Props {
   palette: Palette;
 }
 
 const USE_CASES = [
-  { id: 'meetings', label: 'Meetings & Calls', desc: 'Action items, decisions, speaker labels', Icon: Mic },
-  { id: 'dictation', label: '1-Tap Quick Dictation', desc: 'Strip um/uh fillers into clean text', Icon: Sparkles },
-  { id: 'lectures', label: 'Lectures & Study', desc: 'Structured notes & flashcards from class', Icon: BookOpen },
-  { id: 'whatsapp', label: 'WhatsApp & Hinglish', desc: 'Mixed-language voice notes to summaries', Icon: MessageSquare },
+  { id: 'meetings', label: 'Meetings (No bots)', Icon: Briefcase },
+  { id: 'lectures', label: 'Lectures & study', Icon: BookOpen },
+  { id: 'hinglish', label: 'Hinglish / Multilingual', Icon: Globe },
+  { id: 'dictation', label: 'Quick clean dictation', Icon: PenLine },
 ];
 
-const LANGUAGES = [
-  'Auto-Detect (50+ languages)',
-  'Hinglish (Hindi + English)',
-  'English (US / UK)',
-  'Español / Spanglish',
-  'Deutsch / Français',
-  '日本語 / 한국어 / العربية',
-];
+function HeroWaveformCard({ palette }: { palette: Palette }) {
+  return (
+    <View
+      style={{
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: palette.border,
+        backgroundColor: palette.bg,
+        overflow: 'hidden',
+      }}
+    >
+      <Svg width="100%" height={92} viewBox="0 0 280 86" fill="none">
+        <Defs>
+          <LinearGradient id="vnGrad" x1="0" y1="0" x2="280" y2="86" gradientUnits="userSpaceOnUse">
+            <Stop offset="0%" stopColor="#7F8FFF" stopOpacity="0.22" />
+            <Stop offset="100%" stopColor="#5EC293" stopOpacity="0.06" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="280" height="86" rx="12" fill="url(#vnGrad)" />
+        <Path
+          d="M16 48 C40 48, 46 22, 66 22 C86 22, 92 66, 114 66 C136 66, 142 16, 164 16 C186 16, 192 58, 214 58 C232 58, 240 38, 264 38"
+          stroke="#7F8FFF"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <Path
+          d="M16 48 C46 48, 56 32, 78 32 C100 32, 108 58, 132 58 C156 58, 162 28, 186 28 C210 28, 218 50, 264 50"
+          stroke="#5EC293"
+          strokeWidth="1.4"
+          strokeOpacity="0.55"
+          strokeLinecap="round"
+        />
+        <Circle cx="66" cy="22" r="3.5" fill="#7F8FFF" />
+        <Circle cx="164" cy="16" r="4" fill="#E36B6B" />
+        <Circle cx="214" cy="58" r="3.5" fill="#5EC293" />
+        <Rect x="176" y="8" width="66" height="17" rx="5" fill="#1A1D23" fillOpacity="0.92" />
+        <SvgText x="182" y="19" fill="#E2E5EC" fontSize="8.5" fontFamily="monospace">
+          04:12 Cited
+        </SvgText>
+      </Svg>
+    </View>
+  );
+}
 
 export function OnboardingScreen({ palette }: Props) {
-  const { session, completeOnboarding, showToast } = useAppStore();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const { completeOnboarding } = useAppStore();
+  const [step, setStep] = useState<0 | 1 | 2>(0);
   const [selectedUseCase, setSelectedUseCase] = useState<string>('');
-  const [selectedLang, setSelectedLang] = useState<string>(LANGUAGES[0]);
-  const [autoDelete, setAutoDelete] = useState<boolean>(true);
   const [stepError, setStepError] = useState<string | null>(null);
 
-  async function handleFinish() {
-    if (session?.token) {
-      await completeOnboardingRemote(session.token, {
-        use_case: selectedUseCase || 'meetings',
-        language: selectedLang,
-        auto_delete_audio: autoDelete,
-      });
-    }
-    await completeOnboarding(selectedUseCase || 'meetings', selectedLang, autoDelete);
-    showToast('Workspace ready! Welcome to VoiceNote AI.', 'ok');
+  async function finishOnboarding() {
+    const lang =
+      selectedUseCase === 'hinglish' ? 'Hinglish (Hindi + English)' : 'Auto-Detect (50+ languages)';
+    await completeOnboarding(selectedUseCase || 'meetings', lang, true);
   }
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 20, gap: 18, flexGrow: 1, justifyContent: 'space-between' }}
+      style={{ flex: 1, backgroundColor: palette.surface }}
+      contentContainerStyle={{
+        paddingHorizontal: 22,
+        paddingTop: 18,
+        paddingBottom: 24,
+        flexGrow: 1,
+        justifyContent: 'space-between',
+      }}
     >
-      <View style={{ gap: 18 }}>
-        {/* Progress bar */}
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700' }}>
-              STEP {step} OF 3
-            </Text>
-            <Text style={{ color: palette.muted, fontSize: 12 }}>
-              {session?.email}
-            </Text>
-          </View>
-          <View
-            style={{
-              height: 5,
-              borderRadius: 999,
-              backgroundColor: palette.subtle,
-              overflow: 'hidden',
-            }}
-          >
-            <View
-              style={{
-                width: `${(step / 3) * 100}%`,
-                height: '100%',
-                backgroundColor: palette.accent,
-                borderRadius: 999,
-              }}
-            />
+      <View>
+        {/* Exact 1.1 Top Row: Step X of 3 + 3 Pill Indicators */}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 22,
+          }}
+        >
+          <Text style={{ color: palette.muted, fontSize: 13, fontWeight: '500' }}>
+            Step {step + 1} of 3
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {[0, 1, 2].map((i) => (
+              <View
+                key={i}
+                style={{
+                  height: 4,
+                  width: i === step ? 24 : 8,
+                  borderRadius: 999,
+                  backgroundColor: i === step ? palette.accent : palette.border,
+                }}
+              />
+            ))}
           </View>
         </View>
 
-        {step === 1 && (
-          <View style={{ gap: 12 }}>
-            <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700' }}>
-              What will you capture most?
-            </Text>
-            <Text style={{ color: palette.muted, fontSize: 13 }}>
-              We tailor your default summary templates and quick-action shortcuts.
-            </Text>
+        {step === 0 && (
+          <View style={{ gap: 14 }}>
+            <View style={{ gap: 5 }}>
+              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 }}>
+                What do you capture most?
+              </Text>
+              <Text style={{ color: palette.muted, fontSize: 14, lineHeight: 20 }}>
+                Sets your default template. Change anytime.
+              </Text>
+            </View>
 
-            {USE_CASES.map(({ id, label, desc, Icon }) => {
-              const active = selectedUseCase === id;
-              return (
-                <Pressable
-                  key={id}
-                  onPress={() => {
-                    setSelectedUseCase(id);
-                    setStepError(null);
-                  }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: 14,
-                    borderRadius: 14,
-                    backgroundColor: active ? palette.accentSoft : palette.surface,
-                    borderWidth: 1.5,
-                    borderColor: active ? palette.accent : palette.border,
-                  }}
-                >
-                  <View
+            <View style={{ marginTop: 4 }}>
+              <HeroWaveformCard palette={palette} />
+            </View>
+
+            <View style={{ gap: 10, marginTop: 4 }}>
+              {USE_CASES.map(({ id, label, Icon }) => {
+                const active = selectedUseCase === id;
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => {
+                      setSelectedUseCase(id);
+                      setStepError(null);
+                    }}
                     style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 10,
-                      backgroundColor: active ? palette.accent : palette.subtle,
+                      flexDirection: 'row',
                       alignItems: 'center',
-                      justifyContent: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 15,
+                      paddingVertical: 14,
+                      borderRadius: 14,
+                      backgroundColor: active ? palette.subtle : palette.bg,
+                      borderWidth: 1,
+                      borderColor: active ? palette.accent : palette.border,
                     }}
                   >
-                    <Icon size={18} color={active ? palette.accentFg : palette.ink} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
-                      {label}
-                    </Text>
-                    <Text style={{ color: palette.muted, fontSize: 12 }}>{desc}</Text>
-                  </View>
-                  {active && <CheckCircle2 size={18} color={palette.accent} />}
-                </Pressable>
-              );
-            })}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Icon size={17} color={palette.accent} />
+                      <Text
+                        style={{
+                          color: palette.ink,
+                          fontSize: 14,
+                          fontWeight: active ? '600' : '400',
+                        }}
+                      >
+                        {label}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        width: 18,
+                        height: 18,
+                        borderRadius: 999,
+                        borderWidth: 1.5,
+                        borderColor: active ? palette.accent : palette.border,
+                        backgroundColor: active ? palette.accent : 'transparent',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {active && <Check size={11} color={palette.accentFg} strokeWidth={3} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             {stepError && (
               <Text style={{ color: palette.record, fontSize: 12, fontWeight: '600' }}>
                 {stepError}
@@ -149,158 +204,166 @@ export function OnboardingScreen({ palette }: Props) {
           </View>
         )}
 
-        {step === 2 && (
-          <View style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Globe size={20} color={palette.accent} />
-              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700' }}>
-                Speech &amp; mixed-language mode
-              </Text>
-            </View>
-            <Text style={{ color: palette.muted, fontSize: 13 }}>
-              Auto-detects 50+ languages including Hinglish, Spanglish, and Franglais mid-sentence.
-            </Text>
-
-            {LANGUAGES.map((lang) => {
-              const active = selectedLang === lang;
-              return (
-                <Pressable
-                  key={lang}
-                  onPress={() => setSelectedLang(lang)}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: 14,
-                    borderRadius: 14,
-                    backgroundColor: active ? palette.accentSoft : palette.surface,
-                    borderWidth: 1.5,
-                    borderColor: active ? palette.accent : palette.border,
-                  }}
-                >
-                  <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>{lang}</Text>
-                  {active && <CheckCircle2 size={18} color={palette.accent} />}
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
-        {step === 3 && (
+        {step === 1 && (
           <View style={{ gap: 14 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ShieldCheck size={22} color={palette.ok} />
-              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700' }}>
-                Bot-Free &amp; Privacy-First
+            <View style={{ gap: 5 }}>
+              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 }}>
+                Bot-free &amp; background safe
+              </Text>
+              <Text style={{ color: palette.muted, fontSize: 14, lineHeight: 20 }}>
+                No awkward bots joining your Zoom/Meet calls.
               </Text>
             </View>
-            <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 20 }}>
-              VoiceNote AI never joins your Zoom/Meet calls as an awkward bot and never trains AI
-              models on your recordings.
-            </Text>
 
             <View
               style={{
-                backgroundColor: palette.surface,
+                marginTop: 8,
                 borderRadius: 14,
                 borderWidth: 1,
                 borderColor: palette.border,
-                padding: 16,
-                gap: 12,
+                backgroundColor: palette.bg,
+                overflow: 'hidden',
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flex: 1, paddingRight: 12 }}>
+              <View style={{ padding: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ marginTop: 2 }}>
+                  <Mic size={18} color={palette.accent} />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>
-                    Auto-delete raw audio after 30 days
+                    Mic + Live Activity
                   </Text>
-                  <Text style={{ color: palette.muted, fontSize: 12 }}>
-                    Keeps your transcripts &amp; summaries forever while minimizing cloud storage.
+                  <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>
+                    Dynamic Island shows live recording status so you never lose a meeting.
                   </Text>
                 </View>
-                <Switch
-                  value={autoDelete}
-                  onValueChange={setAutoDelete}
-                  trackColor={{ false: palette.border, true: palette.accent }}
-                />
+              </View>
+
+              <View style={{ height: 1, backgroundColor: palette.border }} />
+
+              <View style={{ padding: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ marginTop: 2 }}>
+                  <Bell size={18} color={palette.accent} />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>
+                    Watchdog &amp; trial alerts
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>
+                    Instant alert if mic goes silent, plus 2-day trial renewal reminder.
+                  </Text>
+                </View>
               </View>
             </View>
+          </View>
+        )}
 
-            <View
-              style={{
-                backgroundColor: palette.okSoft,
-                borderRadius: 14,
-                padding: 14,
-                gap: 6,
-              }}
-            >
-              <Text style={{ color: palette.ok, fontSize: 13, fontWeight: '700' }}>
-                Your Free Plan Includes:
+        {step === 2 && (
+          <View style={{ gap: 14 }}>
+            <View style={{ gap: 5 }}>
+              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 }}>
+                Private by default
               </Text>
-              <Text style={{ color: palette.ink, fontSize: 12 }}>
-                • 120 minutes/month · Background-safe recording + 0 dB Watchdog
+              <Text style={{ color: palette.muted, fontSize: 14, lineHeight: 20 }}>
+                GDPR &amp; EU-ready from day one.
               </Text>
-              <Text style={{ color: palette.ink, fontSize: 12 }}>
-                • Live Scratchpad + Tap-to-Mark + Grounded Ask My Notes
-              </Text>
+            </View>
+
+            <View style={{ marginTop: 8, gap: 12 }}>
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                  backgroundColor: palette.bg,
+                  gap: 6,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Shield size={16} color={palette.ink} />
+                  <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>
+                    Recording consent
+                  </Text>
+                </View>
+                <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>
+                  Always inform participants before recording calls or meetings.
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  padding: 16,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                  backgroundColor: palette.bg,
+                  gap: 6,
+                }}
+              >
+                <Text style={{ color: palette.ok, fontSize: 14, fontWeight: '600' }}>
+                  Zero AI training on your audio
+                </Text>
+                <Text style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>
+                  Auto-delete audio after transcription, or delete your account anytime.
+                </Text>
+              </View>
             </View>
           </View>
         )}
       </View>
 
-      {/* Bottom Buttons */}
-      <View style={{ flexDirection: 'row', gap: 10, paddingTop: 12 }}>
-        {step > 1 && (
+      {/* Exact 1.1 Bottom CTA + Footer */}
+      <View style={{ gap: 12, paddingTop: 20 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {step > 0 && (
+            <Pressable
+              onPress={() => setStep((s) => (s === 2 ? 1 : 0))}
+              style={{
+                paddingHorizontal: 18,
+                paddingVertical: 14,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: palette.border,
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>Back</Text>
+            </Pressable>
+          )}
+
           <Pressable
-            onPress={() => setStep((s) => (s === 3 ? 2 : 1))}
+            onPress={() => {
+              if (step === 0) {
+                if (!selectedUseCase) {
+                  setStepError('Select what you capture most to continue.');
+                  return;
+                }
+                setStep(1);
+              } else if (step === 1) {
+                setStep(2);
+              } else {
+                finishOnboarding();
+              }
+            }}
             style={{
-              flexDirection: 'row',
+              flex: 1,
+              paddingVertical: 14,
+              borderRadius: 14,
+              backgroundColor: palette.cta,
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 6,
-              paddingHorizontal: 16,
-              paddingVertical: 13,
-              borderRadius: 12,
-              backgroundColor: palette.subtle,
-              borderWidth: 1,
-              borderColor: palette.border,
             }}
           >
-            <ArrowLeft size={16} color={palette.ink} />
-            <Text style={{ color: palette.ink, fontWeight: '600' }}>Back</Text>
+            <Text style={{ color: palette.ctaFg, fontSize: 15, fontWeight: '600' }}>
+              {step === 2 ? 'Continue with Apple / Google' : 'Continue'}
+            </Text>
           </Pressable>
-        )}
+        </View>
 
-        <Pressable
-          onPress={() => {
-            if (step === 1) {
-              if (!selectedUseCase) {
-                setStepError('Please select a primary use case to continue.');
-                return;
-              }
-              setStep(2);
-            } else if (step === 2) {
-              setStep(3);
-            } else {
-              handleFinish();
-            }
-          }}
-          style={{
-            flex: 1,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            paddingVertical: 13,
-            borderRadius: 12,
-            backgroundColor: palette.accent,
-          }}
-        >
-          <Text style={{ color: palette.accentFg, fontSize: 15, fontWeight: '700' }}>
-            {step === 3 ? 'Enter VoiceNote Studio' : 'Continue'}
-          </Text>
-          <ArrowRight size={16} color={palette.accentFg} />
-        </Pressable>
+        <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center' }}>
+          12+ UI locales · 50+ STT languages
+        </Text>
       </View>
     </ScrollView>
   );

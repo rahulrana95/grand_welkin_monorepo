@@ -144,10 +144,10 @@ function AppShell() {
           </Pressable>
         )}
 
-        {!session ? (
-          <AuthScreen palette={palette} />
-        ) : !onboardingDone ? (
+        {!onboardingDone && !session ? (
           <OnboardingScreen palette={palette} />
+        ) : !session ? (
+          <AuthScreen palette={palette} />
         ) : (
           <View style={{ flex: 1 }}>
             {/* Top App Header */}
