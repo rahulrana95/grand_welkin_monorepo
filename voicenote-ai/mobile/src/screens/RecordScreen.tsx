@@ -35,7 +35,15 @@ const BAR_HEIGHTS = [26, 52, 38, 78, 48, 86, 62, 94, 44, 72, 58, 90, 64, 40, 74,
  * Exact 1.3 Live Capture + Scratchpad + Watchdog from approved design mocks.
  */
 export function RecordScreen({ palette }: Props) {
-  const { session, preferredLang, addNote, openNote, setIsRecording, showToast } = useAppStore();
+  const {
+    session,
+    preferredLang,
+    addNote,
+    startProcessingNote,
+    setActiveTab,
+    setIsRecording,
+    showToast,
+  } = useAppStore();
   const [recording, setRecording] = useState(false);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -223,8 +231,8 @@ export function RecordScreen({ palette }: Props) {
     await addNote(newNote);
     setScratchpad('');
     setMarks([]);
-    showToast('Saved to Library', 'ok');
-    openNote(newNote.id);
+    showToast('Uploading & processing note...', 'ok');
+    startProcessingNote(newNote.id);
   }
 
   function addMark(kind: 'Key' | 'Task' | 'Ask') {
@@ -246,8 +254,19 @@ export function RecordScreen({ palette }: Props) {
       }}
     >
       <View style={{ gap: 14 }}>
-        {/* Exact 1.3 Dynamic Island Live Pill */}
-        <View style={{ alignItems: 'center' }}>
+        {/* Exact 1.3 Dynamic Island Live Pill + Back to Notes */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable
+            onPress={() => {
+              if (recording) {
+                showToast('Finish or pause/discard recording first', 'warn');
+                return;
+              }
+              setActiveTab('library');
+            }}
+          >
+            <Text style={{ color: palette.muted, fontSize: 13 }}>‹ Notes</Text>
+          </Pressable>
           <View
             style={{
               flexDirection: 'row',
@@ -273,6 +292,7 @@ export function RecordScreen({ palette }: Props) {
               {formatDuration(elapsed)}
             </Text>
           </View>
+          <View style={{ width: 44 }} />
         </View>
 
         {/* Exact 1.3 Top Metadata + Test 0dB Alert Pill */}

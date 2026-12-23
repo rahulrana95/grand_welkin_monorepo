@@ -162,6 +162,7 @@ interface AppState {
   plan: 'free' | 'pro';
   activeTab: MainTab;
   selectedNoteId: string | null;
+  processingNoteId: string | null;
   notes: NoteItem[];
   mcpToken: string | null;
   apiOnline: boolean | null;
@@ -171,15 +172,19 @@ interface AppState {
   hydrate: () => Promise<void>;
   setSession: (session: UserSession | null, isFirstTime?: boolean) => Promise<void>;
   completeOnboarding: (useCase: string, preferredLang: string, autoDeleteAudio: boolean) => Promise<void>;
+  reopenOnboarding: () => void;
   setTheme: (theme: ThemeMode) => Promise<void>;
   setLocale: (locale: LocaleCode) => Promise<void>;
   setAutoDeleteAudio: (v: boolean) => Promise<void>;
   setPlan: (plan: 'free' | 'pro') => void;
   setActiveTab: (tab: MainTab) => void;
   openNote: (id: string) => void;
+  startProcessingNote: (id: string) => void;
+  finishProcessingNote: () => void;
   closeNote: () => void;
   addNote: (note: NoteItem) => Promise<void>;
   updateNote: (id: string, patch: Partial<NoteItem>) => Promise<void>;
+  renameSpeakerInNote: (noteId: string, oldName: string, newName: string) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
   toggleActionItem: (noteId: string, idx: number) => Promise<void>;
   setMcpToken: (token: string | null) => void;
@@ -234,6 +239,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   plan: 'free',
   activeTab: 'library',
   selectedNoteId: null,
+  processingNoteId: null,
   notes: STARTER_NOTES,
   mcpToken: null,
   apiOnline: null,
@@ -361,10 +367,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  reopenOnboarding: () => set({ onboardingDone: false }),
   setPlan: (plan) => set({ plan }),
-  setActiveTab: (activeTab) => set({ activeTab, selectedNoteId: null }),
-  openNote: (id) => set({ selectedNoteId: id }),
-  closeNote: () => set({ selectedNoteId: null }),
+  setActiveTab: (activeTab) => set({ activeTab, selectedNoteId: null, processingNoteId: null }),
+  openNote: (id) => set({ selectedNoteId: id, processingNoteId: null }),
+  startProcessingNote: (id) => set({ processingNoteId: id, selectedNoteId: null }),
+  finishProcessingNote: () =>
+    set((s) => ({
+      selectedNoteId: s.processingNoteId,
+      processingNoteId: null,
+    })),
+  closeNote: () => set({ selectedNoteId: null, processingNoteId: null }),
 
   addNote: async (note) => {
     const next = [note, ...get().notes];
@@ -374,6 +387,25 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateNote: async (id, patch) => {
     const next = get().notes.map((n) => (n.id === id ? { ...n, ...patch } : n));
+    set({ notes: next });
+    await persistNotes(next);
+  },
+
+  renameSpeakerInNote: async (noteId, oldName, newName) => {
+    const cleaned = newName.trim();
+    if (!cleaned) return;
+    const next = get().notes.map((n) => {
+      if (n.id !== noteId) return n;
+      return {
+        ...n,
+        transcript: n.transcript.map((t) =>
+          t.speaker === oldName ? { ...t, speaker: cleaned } : t
+        ),
+        actionItems: n.actionItems.map((a) =>
+          a.owner === oldName ? { ...a, owner: cleaned } : a
+        ),
+      };
+    });
     set({ notes: next });
     await persistNotes(next);
   },

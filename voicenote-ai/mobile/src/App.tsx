@@ -30,6 +30,7 @@ import { LibraryScreen } from './screens/LibraryScreen';
 import { RecordScreen } from './screens/RecordScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { NoteDetailScreen } from './screens/NoteDetailScreen';
+import { ProcessingScreen } from './screens/ProcessingScreen';
 import { AskScreen } from './screens/AskScreen';
 import { SettingsProScreen } from './screens/SettingsProScreen';
 import { BottomNav } from './components/BottomNav';
@@ -44,6 +45,8 @@ function AppShell() {
     activeTab,
     setActiveTab,
     selectedNoteId,
+    processingNoteId,
+    finishProcessingNote,
     notes,
     setApiOnline,
     isRecording,
@@ -92,6 +95,9 @@ function AppShell() {
     );
   }
 
+  const processingNote = processingNoteId
+    ? notes.find((n) => n.id === processingNoteId) || null
+    : null;
   const selectedNote = selectedNoteId ? notes.find((n) => n.id === selectedNoteId) || null : null;
 
   return (
@@ -141,7 +147,13 @@ function AppShell() {
         ) : (
           <View style={{ flex: 1 }}>
             <View style={{ flex: 1 }}>
-              {selectedNote ? (
+              {processingNote ? (
+                <ProcessingScreen
+                  note={processingNote}
+                  palette={palette}
+                  onComplete={finishProcessingNote}
+                />
+              ) : selectedNote ? (
                 <NoteDetailScreen note={selectedNote} palette={palette} />
               ) : activeTab === 'library' ? (
                 <LibraryScreen palette={palette} locale={localeMeta} />
@@ -156,7 +168,7 @@ function AppShell() {
               )}
             </View>
 
-            {!selectedNote && (
+            {!selectedNote && !processingNote && (
               <BottomNav
                 activeTab={activeTab}
                 onSelect={handleTabSelect}

@@ -71,11 +71,22 @@ function SpeakerAvatar({ name, idx }: { name: string; idx: number }) {
  * 3.2 Verified Action Items · 4.3 Export & Share from approved design mocks.
  */
 export function NoteDetailScreen({ note, palette }: Props) {
-  const { session, closeNote, updateNote, toggleActionItem, setActiveTab, showToast } = useAppStore();
+  const {
+    session,
+    closeNote,
+    updateNote,
+    renameSpeakerInNote,
+    toggleActionItem,
+    setActiveTab,
+    showToast,
+  } = useAppStore();
   const [tab, setTab] = useState<'summary' | 'transcript' | 'ask' | 'actions'>('summary');
   const [translated, setTranslated] = useState(false);
   const [activeTurn, setActiveTurn] = useState(0);
-  const [sheet, setSheet] = useState<null | 'rewrite' | 'templates' | 'share'>(null);
+  const [sheet, setSheet] = useState<null | 'speakers' | 'rewrite' | 'templates' | 'share'>(null);
+  const [speakerTarget, setSpeakerTarget] = useState<string>(note.transcript[0]?.speaker || 'Speaker 1');
+  const [speakerNewName, setSpeakerNewName] = useState<string>('');
+  const [rememberSpeaker, setRememberSpeaker] = useState(true);
   const [selectedTemplate, setSelectedTemplate] = useState('Meeting');
   const [rewriteStyle, setRewriteStyle] = useState<'Follow-up email' | 'Clean Dictation' | 'LinkedIn' | 'Minutes'>('Follow-up email');
   const [shareAudio, setShareAudio] = useState(true);
@@ -630,6 +641,133 @@ export function NoteDetailScreen({ note, palette }: Props) {
                 alignSelf: 'center',
               }}
             />
+
+            {sheet !== 'share' && (
+              <View style={{ flexDirection: 'row', padding: 3, borderRadius: 11, backgroundColor: palette.bg }}>
+                {(
+                  [
+                    ['speakers', 'Speakers'],
+                    ['templates', 'Templates'],
+                    ['rewrite', 'Rewrite'],
+                  ] as const
+                ).map(([k, label]) => {
+                  const active = sheet === k;
+                  return (
+                    <Pressable
+                      key={k}
+                      onPress={() => setSheet(k)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        backgroundColor: active ? palette.surface : 'transparent',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 12, fontWeight: active ? '600' : '400' }}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
+            {sheet === 'speakers' && (
+              <>
+                <View style={{ gap: 2 }}>
+                  <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>
+                    Rename speaker
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>
+                    Updates all turns in this note.
+                  </Text>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  {(speakers.length > 0 ? speakers : ['Speaker 1']).map((sp, i) => {
+                    const active = speakerTarget === sp;
+                    return (
+                      <Pressable
+                        key={sp}
+                        onPress={() => {
+                          setSpeakerTarget(sp);
+                          setSpeakerNewName(sp);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          borderRadius: 12,
+                          backgroundColor: palette.surface,
+                          borderWidth: 1,
+                          borderColor: active ? palette.accent : palette.border,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <SpeakerAvatar name={sp} idx={i} />
+                          <Text style={{ color: palette.muted, fontSize: 12 }}>Speaker {i + 1}</Text>
+                        </View>
+                        <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>{sp}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <TextInput
+                  value={speakerNewName}
+                  onChangeText={setSpeakerNewName}
+                  placeholder={`New name for ${speakerTarget}...`}
+                  placeholderTextColor={palette.muted}
+                  style={{
+                    backgroundColor: palette.surface,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    borderRadius: 11,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    color: palette.ink,
+                    fontSize: 13,
+                  }}
+                />
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>
+                    Remember across future notes
+                  </Text>
+                  <Switch
+                    value={rememberSpeaker}
+                    onValueChange={setRememberSpeaker}
+                    trackColor={{ false: palette.border, true: palette.accent }}
+                  />
+                </View>
+
+                <Pressable
+                  onPress={async () => {
+                    if (!speakerNewName.trim()) {
+                      showToast('Enter a speaker name first', 'warn');
+                      return;
+                    }
+                    await renameSpeakerInNote(note.id, speakerTarget, speakerNewName.trim());
+                    setSpeakerTarget(speakerNewName.trim());
+                    setSheet(null);
+                    showToast(`Renamed ${speakerTarget} → ${speakerNewName.trim()}`, 'ok');
+                  }}
+                  style={{
+                    paddingVertical: 13,
+                    borderRadius: 13,
+                    backgroundColor: palette.cta,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: palette.ctaFg, fontSize: 14, fontWeight: '600' }}>
+                    Save name
+                  </Text>
+                </Pressable>
+              </>
+            )}
 
             {sheet === 'rewrite' && (
               <>

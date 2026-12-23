@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ArrowUp, Play, Shield, Sparkles } from 'lucide-react-native';
+import { ArrowUp, ChevronLeft, Play, Shield, Sparkles } from 'lucide-react-native';
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import { validateAskQuery } from '../utils/validation';
@@ -45,7 +45,7 @@ const UNANSWERABLE_SAMPLE: ChatAnswer = {
  * Exact 3.1 Ask My Notes (Grounded RAG) from approved design mocks.
  */
 export function AskScreen({ palette }: Props) {
-  const { session, notes, openNote } = useAppStore();
+  const { session, notes, openNote, setActiveTab } = useAppStore();
   const [scope, setScope] = useState<'one' | 'all'>('all');
   const [sampleMode, setSampleMode] = useState<'cited' | 'unanswerable'>('cited');
   const [current, setCurrent] = useState<ChatAnswer>(CITED_SAMPLE);
@@ -121,10 +121,13 @@ export function AskScreen({ palette }: Props) {
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14 }}>
-      {/* Exact 3.1 Top Bar: ✨ Ask my notes   [This note | Library] */}
+      {/* Exact 3.1 Top Bar: < Notes · ✨ Ask my notes   [This note | Library] */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={16} color={palette.ink} />
+          <Pressable onPress={() => setActiveTab('library')} style={{ paddingRight: 4 }}>
+            <ChevronLeft size={18} color={palette.muted} />
+          </Pressable>
+          <Sparkles size={15} color={palette.ink} />
           <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>Ask my notes</Text>
         </View>
         <View style={{ flexDirection: 'row', padding: 3, borderRadius: 9, backgroundColor: palette.subtle }}>
