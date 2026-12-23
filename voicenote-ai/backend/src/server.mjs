@@ -145,8 +145,27 @@ export function createAppServer({
       // 2-step Magic Link Auth (dev_token strictly gated to test mode — never exposed in prod)
       if (req.method === 'POST' && url.pathname === '/v1/auth/magic/request') {
         const body = await readJson(req);
-        const result = auth.requestMagicLink(body.email || '');
-        logger.info('magic_link_requested', { email: body.email });
+        const rawEmail = String(body.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+          return sendJson(res, 400, { error: 'INVALID_EMAIL' }, corsHeaders);
+        }
+        const result = auth.requestMagicLink(rawEmail);
+        logger.info('magic_link_requested', { email: rawEmail });
+        if (process.env.RESEND_API_KEY) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            },
+            body: JSON.stringify({
+              from: process.env.MAGIC_LINK_FROM || 'VoiceNote AI <auth@voicenote.ai>',
+              to: [rawEmail],
+              subject: 'Your VoiceNote AI sign-in code',
+              text: `Use this verification code to sign in to VoiceNote AI (expires in 10 minutes):\n\n${result.token}`,
+            }),
+          }).catch((e) => logger.warn('resend_send_failed', { message: e.message }));
+        }
         const resp = { sent: true, expires_in: result.expiresInSeconds };
         if (isTestMode) resp.dev_token = result.token;
         return sendJson(res, 200, resp, corsHeaders);
