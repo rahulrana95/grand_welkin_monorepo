@@ -177,6 +177,10 @@ export function RecordScreen({ palette }: Props) {
 
     const title = `Voice Note (${formatDuration(duration)})`;
     let syncedToCloud = false;
+    let cloudTranscript: NoteItem['transcript'] = [];
+    let cloudSummaryBullets: string[] = [];
+    let cloudActions: NoteItem['actionItems'] = [];
+
     if (session?.token && session.token !== 'emulator-verified-session') {
       const init = await initUploadRemote(session.token, {
         filename: `${Date.now()}.m4a`,
@@ -191,10 +195,32 @@ export function RecordScreen({ palette }: Props) {
         const done = await completeUploadRemote(session.token, {
           upload_id: init.data.upload_id,
           title,
+          mime_type: 'audio/mp4',
           scratchpad,
           marks: marks.map((m) => `${m.time} · ${m.note}`),
         });
         syncedToCloud = done.ok;
+        if (done.ok && done.data?.transcript_segments && done.data.transcript_segments.length > 0) {
+          cloudTranscript = done.data.transcript_segments.map((s) => ({
+            speaker: s.speaker_label || 'Speaker 1',
+            time: formatDuration(Math.floor((s.start_ms || 0) / 1000)),
+            text: s.text,
+          }));
+        }
+        if (done.ok && done.data?.ai_summary) {
+          const sum = done.data.ai_summary;
+          if (sum.summary) cloudSummaryBullets.push(sum.summary);
+          for (const d of sum.decisions || []) {
+            if (d.text) cloudSummaryBullets.push(d.text);
+          }
+          cloudActions = (sum.action_items || []).map((a) => ({
+            text: a.title,
+            owner: a.owner || 'Unassigned — not spoken',
+            due: a.due_date || 'No date spoken',
+            time: '00:00',
+            done: false,
+          }));
+        }
       }
     }
 
@@ -202,31 +228,40 @@ export function RecordScreen({ palette }: Props) {
       id: `note-${Date.now()}`,
       title,
       category: 'meeting',
-      sourceLabel: 'Mobile .m4a',
+      sourceLabel: syncedToCloud ? 'Cloud Transcribed (.m4a)' : 'Mobile .m4a',
       language: preferredLang.split(' ')[0] || 'Auto',
       duration_seconds: duration,
       uri,
       scratchpad: scratchpad.trim(),
       marks: marks.map((m) => `${m.time} · ${m.note}`),
-      summaryBullets: scratchpad.trim()
-        ? scratchpad.split('\n').map((s) => s.trim()).filter(Boolean)
-        : ['Captured background-safe recording with zero meeting bots.'],
-      actionItems: [
-        {
-          text: 'Review recording & share recap',
-          owner: 'Unassigned — not spoken',
-          due: 'No date spoken',
-          time: formatDuration(Math.min(duration, 2)),
-          done: false,
-        },
-      ],
-      transcript: [
-        {
-          speaker: 'Speaker 1',
-          time: '00:00',
-          text: scratchpad.trim() || `Saved real audio clip (${formatDuration(duration)}). Tap Play above to listen.`,
-        },
-      ],
+      summaryBullets:
+        cloudSummaryBullets.length > 0
+          ? cloudSummaryBullets
+          : scratchpad.trim()
+            ? scratchpad.split('\n').map((s) => s.trim()).filter(Boolean)
+            : ['Captured background-safe recording with zero meeting bots.'],
+      actionItems:
+        cloudActions.length > 0
+          ? cloudActions
+          : [
+              {
+                text: 'Review recording & share recap',
+                owner: 'Unassigned — not spoken',
+                due: 'No date spoken',
+                time: formatDuration(Math.min(duration, 2)),
+                done: false,
+              },
+            ],
+      transcript:
+        cloudTranscript.length > 0
+          ? cloudTranscript
+          : [
+              {
+                speaker: 'Speaker 1',
+                time: '00:00',
+                text: scratchpad.trim() || `Saved real audio clip (${formatDuration(duration)}). Tap Play above to listen.`,
+              },
+            ],
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       syncedToCloud,
     };

@@ -145,6 +145,14 @@ export function ImportScreen({ palette }: Props) {
     }
 
     const host = new URL(check.normalized).hostname.replace(/^www\./, '');
+    const cloudSegments = res.data?.transcript_segments || [];
+    const cloudSummary = res.data?.ai_summary;
+    const summaryBullets: string[] = [];
+    if (cloudSummary?.summary) summaryBullets.push(cloudSummary.summary);
+    for (const d of cloudSummary?.decisions || []) {
+      if (d.text) summaryBullets.push(d.text);
+    }
+
     const newNote: NoteItem = {
       id: res.data?.note_id || `imp-${Date.now()}`,
       title:
@@ -157,26 +165,45 @@ export function ImportScreen({ palette }: Props) {
       sourceUrl: check.normalized,
       scratchpad: `Imported from ${check.normalized}`,
       marks: ['00:15 · Key · Source verified & indexed'],
-      summaryBullets: [
-        `Imported from ${check.normalized} with SSRF protection.`,
-        'Ready for Summary, Rewrite, and cross-library Ask My Notes.',
-      ],
-      actionItems: [
-        {
-          text: `Review key insights from ${host}`,
-          owner: 'Unassigned — not spoken',
-          due: 'No date spoken',
-          time: '00:15',
-          done: false,
-        },
-      ],
-      transcript: [
-        {
-          speaker: 'Source',
-          time: '00:00',
-          text: `Verified import from ${check.normalized}.`,
-        },
-      ],
+      summaryBullets:
+        summaryBullets.length > 0
+          ? summaryBullets
+          : [
+              `Imported from ${check.normalized} with SSRF protection.`,
+              'Ready for Summary, Rewrite, and cross-library Ask My Notes.',
+            ],
+      actionItems:
+        cloudSummary?.action_items && cloudSummary.action_items.length > 0
+          ? cloudSummary.action_items.map((a) => ({
+              text: a.title,
+              owner: a.owner || 'Unassigned — not spoken',
+              due: a.due_date || 'No date spoken',
+              time: '00:15',
+              done: false,
+            }))
+          : [
+              {
+                text: `Review key insights from ${host}`,
+                owner: 'Unassigned — not spoken',
+                due: 'No date spoken',
+                time: '00:15',
+                done: false,
+              },
+            ],
+      transcript:
+        cloudSegments.length > 0
+          ? cloudSegments.map((s) => ({
+              speaker: s.speaker_label || 'Source',
+              time: '00:00',
+              text: s.text,
+            }))
+          : [
+              {
+                speaker: 'Source',
+                time: '00:00',
+                text: `Verified import from ${check.normalized}.`,
+              },
+            ],
       createdAt: 'Just now',
       syncedToCloud: res.ok,
     };

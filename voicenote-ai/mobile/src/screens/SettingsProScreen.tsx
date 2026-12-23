@@ -60,20 +60,25 @@ export function SettingsProScreen({ palette, locale }: Props) {
   async function handleUpgrade() {
     setBusyCheckout(true);
 
-    // Apple App Store Guideline 3.1.1: iOS digital subscriptions MUST use Apple IAP (RevenueCat)
-    if (Platform.OS === 'ios') {
+    // Apple Guideline 3.1.1 & Google Play Payments Policy: mobile digital subscriptions MUST use Store IAP (RevenueCat)
+    if (Platform.OS === 'ios' || Platform.OS === 'android') {
       const outcome = await purchaseProPackage(billingCycle, session?.email);
       setBusyCheckout(false);
       if (outcome.isPro) {
         setPlan('pro');
-        showToast('VoiceNote Pro activated via Apple App Store!', 'ok');
+        showToast(
+          Platform.OS === 'ios'
+            ? 'VoiceNote Pro activated via Apple App Store!'
+            : 'VoiceNote Pro activated via Google Play!',
+          'ok'
+        );
       } else {
-        showToast(outcome.error || 'Apple IAP unavailable in this build.', 'warn');
+        showToast(outcome.error || 'Store IAP unavailable in this build.', 'warn');
       }
       return;
     }
 
-    // Web & Android: Dodo Payments Merchant of Record checkout
+    // Web: Dodo Payments Merchant of Record checkout
     const res = await createDodoCheckoutRemote(session?.token || null, {
       plan: billingCycle,
       region: locale.region,
