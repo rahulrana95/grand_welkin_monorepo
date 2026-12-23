@@ -10,18 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {
-  CreditCard,
-  Crown,
-  Download,
-  Globe,
-  KeyRound,
-  LogOut,
-  Moon,
-  ShieldCheck,
-  Sun,
-  Trash2,
-} from 'lucide-react-native';
+import { Bell, ChevronLeft, Globe, KeyRound, LogOut, Shield } from 'lucide-react-native';
 import { LOCALES, type LocaleMeta, type Palette } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import {
@@ -36,6 +25,9 @@ interface Props {
   locale: LocaleMeta;
 }
 
+/**
+ * Exact 6.1 PPP Localized Paywall & 6.2 Privacy, GDPR & Native Widgets from approved design mocks.
+ */
 export function SettingsProScreen({ palette, locale }: Props) {
   const {
     session,
@@ -49,16 +41,19 @@ export function SettingsProScreen({ palette, locale }: Props) {
     mcpToken,
     setMcpToken,
     notes,
+    setActiveTab,
     signOut,
     wipeAllData,
     showToast,
   } = useAppStore();
 
+  const [section, setSection] = useState<'paywall' | 'privacy'>('paywall');
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
+  const [euRegion, setEuRegion] = useState(true);
+  const [onDevice, setOnDevice] = useState(false);
   const [busyCheckout, setBusyCheckout] = useState(false);
-  const [busyMcp, setBusyMcp] = useState(false);
 
-  async function handleDodoUpgrade() {
+  async function handleDodoCheckout() {
     setBusyCheckout(true);
     const res = await createDodoCheckoutRemote(session?.token || null, {
       plan: billingCycle,
@@ -67,75 +62,60 @@ export function SettingsProScreen({ palette, locale }: Props) {
     setBusyCheckout(false);
 
     if (res.ok && res.data?.checkout_url) {
-      showToast('Opening Dodo Payments Checkout...', 'ok');
       await Linking.openURL(res.data.checkout_url).catch(() => {});
       return;
     }
 
-    // Clear feedback when DODO_PAYMENTS_API_KEY is not yet configured on Cloud Run
     Alert.alert(
       'Dodo Payments Checkout',
       res.error
-        ? `API response: ${res.error}\n\nSet DODO_PAYMENTS_API_KEY on Cloud Run to launch live checkout, or preview Pro features locally now.`
-        : 'Preview Pro Plan (1,200 min/mo) locally in emulator?',
+        ? `API: ${res.error}\n\nAdd DODO_PAYMENTS_API_KEY on Cloud Run for live checkout, or preview Pro locally.`
+        : 'Preview Pro Plan (1,200 min/mo) locally?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Preview Pro Locally',
+          text: 'Preview Pro',
           onPress: () => {
             setPlan('pro');
-            showToast('Pro Plan active locally (1,200 min/mo)', 'ok');
+            showToast('Pro Plan active locally', 'ok');
           },
         },
       ]
     );
   }
 
-  async function handleGenerateMcp() {
-    setBusyMcp(true);
+  async function handleMcpToken() {
     const res = await createMcpTokenRemote(session?.token || null, 'all');
-    setBusyMcp(false);
-    const tokenVal =
+    const tok =
       res.ok && res.data?.mcp_token
         ? res.data.mcp_token
-        : `vn_mcp_ro_${Math.random().toString(36).slice(2, 14)}`;
-    setMcpToken(tokenVal);
+        : `vn_mcp_ro_${Math.random().toString(36).slice(2, 12)}`;
+    setMcpToken(tok);
     showToast('Read-only MCP token generated', 'ok');
   }
 
   async function handleGdprExport() {
     const res = await exportGdprDataRemote(session?.token || null);
-    const payload = res.ok && res.data
-      ? JSON.stringify(res.data, null, 2)
-      : JSON.stringify(
-          {
-            exported_at: new Date().toISOString(),
-            gdpr_article: 'Article 20 Data Portability',
-            account: session?.email,
-            notes_count: notes.length,
-            notes: notes.map((n) => ({ id: n.id, title: n.title, duration_seconds: n.duration_seconds })),
-          },
-          null,
-          2
-        );
+    const payload =
+      res.ok && res.data
+        ? JSON.stringify(res.data, null, 2)
+        : JSON.stringify({ account: session?.email, notes_count: notes.length }, null, 2);
     await Share.share({ title: 'VoiceNote AI GDPR Export', message: payload }).catch(() => {});
   }
 
-  function confirmDeleteAccount() {
+  function confirmDelete() {
     Alert.alert(
-      'Delete Account & Crypto-Shred?',
-      'This permanently deletes your account, wipes your encrypted Keystore session, and destroys all local notes. This cannot be undone.',
+      'Delete account & all data?',
+      'Permanently deletes your account, wipes encrypted Keystore session, and destroys all notes.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete Forever',
           style: 'destructive',
           onPress: async () => {
-            if (session?.token) {
-              await deleteAccountRemote(session.token);
-            }
+            if (session?.token) await deleteAccountRemote(session.token);
             await wipeAllData();
-            showToast('Account & local data permanently deleted', 'ok');
+            showToast('Account & all data deleted', 'ok');
           },
         },
       ]
@@ -144,359 +124,378 @@ export function SettingsProScreen({ palette, locale }: Props) {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
+      style={{ flex: 1, backgroundColor: palette.surface }}
+      contentContainerStyle={{
+        paddingHorizontal: 18,
+        paddingTop: 12,
+        paddingBottom: 28,
+        flexGrow: 1,
+        justifyContent: 'space-between',
+        gap: 16,
+      }}
     >
-      {/* Account Summary */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <View style={{ gap: 2 }}>
-          <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '700' }}>
-            {session?.email || 'Signed In'}
-          </Text>
-          <Text style={{ color: palette.muted, fontSize: 12 }}>
-            40-day sliding session · {plan === 'pro' ? 'Pro Plan' : 'Free Plan'}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => {
-            signOut();
-            showToast('Signed out', 'ok');
-          }}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            paddingHorizontal: 10,
-            paddingVertical: 7,
-            borderRadius: 10,
-            backgroundColor: palette.subtle,
-          }}
-        >
-          <LogOut size={14} color={palette.ink} />
-          <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>Sign Out</Text>
-        </Pressable>
-      </View>
-
-      {/* Dodo Payments Pro Card */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 18,
-          borderWidth: 1.5,
-          borderColor: palette.accent,
-          padding: 16,
-          gap: 12,
-        }}
-      >
+      <View style={{ gap: 16 }}>
+        {/* Top Row: < Notes + Segmented Switch (Paywall | Privacy) */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Crown size={18} color={palette.accent} />
-            <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>
-              VoiceNote Pro ({locale.region} PPP)
-            </Text>
-          </View>
-          <View style={{ backgroundColor: palette.okSoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-            <Text style={{ color: palette.ok, fontSize: 11, fontWeight: '700' }}>Dodo Payments</Text>
-          </View>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable
-            onPress={() => setBillingCycle('yearly')}
-            style={{
-              flex: 1,
-              padding: 12,
-              borderRadius: 12,
-              backgroundColor: billingCycle === 'yearly' ? palette.accentSoft : palette.bg,
-              borderWidth: 1.5,
-              borderColor: billingCycle === 'yearly' ? palette.accent : palette.border,
-            }}
+            onPress={() => setActiveTab('library')}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
           >
-            <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '700' }}>
-              YEARLY · SAVE 58%
-            </Text>
-            <Text style={{ color: palette.ink, fontSize: 17, fontWeight: '700', marginTop: 2 }}>
-              {locale.yrPrice}
-            </Text>
+            <ChevronLeft size={18} color={palette.muted} />
+            <Text style={{ color: palette.muted, fontSize: 14 }}>Notes</Text>
           </Pressable>
 
-          <Pressable
-            onPress={() => setBillingCycle('monthly')}
-            style={{
-              flex: 1,
-              padding: 12,
-              borderRadius: 12,
-              backgroundColor: billingCycle === 'monthly' ? palette.accentSoft : palette.bg,
-              borderWidth: 1.5,
-              borderColor: billingCycle === 'monthly' ? palette.accent : palette.border,
-            }}
-          >
-            <Text style={{ color: palette.muted, fontSize: 11, fontWeight: '700' }}>MONTHLY</Text>
-            <Text style={{ color: palette.ink, fontSize: 17, fontWeight: '700', marginTop: 2 }}>
-              {locale.moPrice}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>
-          • 1,200 minutes/month · Unlimited YouTube, Podcast, Web &amp; PDF imports{'\n'}
-          • Personal Read-Only MCP Server (Claude / Cursor) · Priority Gemini 2.5 Flash
-        </Text>
-
-        <Pressable
-          disabled={busyCheckout}
-          onPress={handleDodoUpgrade}
-          style={{
-            backgroundColor: palette.accent,
-            borderRadius: 12,
-            paddingVertical: 13,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-          }}
-        >
-          {busyCheckout ? (
-            <ActivityIndicator color={palette.accentFg} size="small" />
-          ) : (
-            <>
-              <CreditCard size={16} color={palette.accentFg} />
-              <Text style={{ color: palette.accentFg, fontSize: 14, fontWeight: '700' }}>
-                {plan === 'pro' ? 'Manage Pro via Dodo Payments' : 'Upgrade with Dodo Payments'}
-              </Text>
-            </>
-          )}
-        </Pressable>
-      </View>
-
-      {/* Appearance (Light / Subtle Dark) */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-          Appearance (Tamagui Theme)
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable
-            onPress={() => setTheme('light')}
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              paddingVertical: 10,
-              borderRadius: 10,
-              backgroundColor: theme === 'light' ? palette.accentSoft : palette.bg,
-              borderWidth: 1.5,
-              borderColor: theme === 'light' ? palette.accent : palette.border,
-            }}
-          >
-            <Sun size={15} color={theme === 'light' ? palette.accent : palette.muted} />
-            <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>Light</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setTheme('dark')}
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              paddingVertical: 10,
-              borderRadius: 10,
-              backgroundColor: theme === 'dark' ? palette.accentSoft : palette.bg,
-              borderWidth: 1.5,
-              borderColor: theme === 'dark' ? palette.accent : palette.border,
-            }}
-          >
-            <Moon size={15} color={theme === 'dark' ? palette.accent : palette.muted} />
-            <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
-              Subtle Dark
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* 12 Worldwide Locales + RTL */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Globe size={15} color={palette.accent} />
-          <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-            Language &amp; Regional PPP (12 Locales)
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {LOCALES.map((l) => {
-            const active = l.code === locale.code;
-            return (
-              <Pressable
-                key={l.code}
-                onPress={() => {
-                  setLocale(l.code);
-                  showToast(`Locale switched to ${l.label}`, 'ok');
-                }}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 9,
-                  backgroundColor: active ? palette.accent : palette.subtle,
-                }}
-              >
-                <Text
+          <View style={{ flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: palette.subtle }}>
+            {(
+              [
+                ['paywall', 'Pro Paywall'],
+                ['privacy', 'Privacy & Native'],
+              ] as const
+            ).map(([k, label]) => {
+              const active = section === k;
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => setSection(k)}
                   style={{
-                    color: active ? palette.accentFg : palette.ink,
-                    fontSize: 11,
-                    fontWeight: '600',
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 7,
+                    backgroundColor: active ? palette.surface : 'transparent',
                   }}
                 >
-                  {l.short} · {l.label}
+                  <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 12, fontWeight: active ? '600' : '400' }}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {section === 'paywall' ? (
+          /* Exact 6.1 PPP Localized Paywall */
+          <View style={{ gap: 18, paddingTop: 6 }}>
+            <View style={{ alignItems: 'center', gap: 6 }}>
+              <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>
+                VoiceNote Pro · {locale.region} PPP (Dodo Payments)
+              </Text>
+              <Text style={{ color: palette.ink, fontSize: 22, fontWeight: '700', textAlign: 'center' }}>
+                1,200 minutes every month
+              </Text>
+              <Text style={{ color: palette.muted, fontSize: 13, textAlign: 'center' }}>
+                One plan across iOS, Android, and Web.
+              </Text>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              <Pressable
+                onPress={() => setBillingCycle('yearly')}
+                style={{
+                  padding: 16,
+                  borderRadius: 14,
+                  backgroundColor: billingCycle === 'yearly' ? palette.subtle : palette.bg,
+                  borderWidth: 1,
+                  borderColor: billingCycle === 'yearly' ? palette.accent : palette.border,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <View style={{ gap: 3 }}>
+                  <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
+                    Yearly · {locale.yrPrice}
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>
+                    7-day free trial · Save 58%
+                  </Text>
+                </View>
+                <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>Best</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setBillingCycle('monthly')}
+                style={{
+                  padding: 16,
+                  borderRadius: 14,
+                  backgroundColor: billingCycle === 'monthly' ? palette.subtle : palette.bg,
+                  borderWidth: 1,
+                  borderColor: billingCycle === 'monthly' ? palette.accent : palette.border,
+                }}
+              >
+                <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
+                  Monthly · {locale.moPrice}
+                </Text>
+                <Text style={{ color: palette.muted, fontSize: 12, marginTop: 3 }}>
+                  Cancel anytime in two taps
                 </Text>
               </Pressable>
-            );
-          })}
-        </View>
-      </View>
+            </View>
 
-      {/* Personal Read-Only MCP Server */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <KeyRound size={15} color={palette.accent} />
-          <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-            Personal MCP Server (Claude / Cursor)
-          </Text>
-        </View>
-        <Text style={{ color: palette.muted, fontSize: 12 }}>
-          Generate a scoped read-only token to query your VoiceNote library from AI coding tools.
-        </Text>
-        {mcpToken && (
-          <View style={{ backgroundColor: palette.bg, borderRadius: 10, padding: 10 }}>
-            <Text selectable style={{ color: palette.ok, fontSize: 12 }}>
-              {mcpToken}
+            <View style={{ gap: 10, paddingHorizontal: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Bell size={15} color={palette.muted} />
+                <Text style={{ color: palette.muted, fontSize: 13 }}>
+                  Reminder sent 2 days before trial charges
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Shield size={15} color={palette.muted} />
+                <Text style={{ color: palette.muted, fontSize: 13 }}>
+                  Zero AI training · No meeting bots
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ gap: 10, paddingTop: 8 }}>
+              <Pressable
+                disabled={busyCheckout}
+                onPress={handleDodoCheckout}
+                style={{
+                  paddingVertical: 14,
+                  borderRadius: 14,
+                  backgroundColor: palette.cta,
+                  alignItems: 'center',
+                }}
+              >
+                {busyCheckout ? (
+                  <ActivityIndicator size="small" color={palette.ctaFg} />
+                ) : (
+                  <Text style={{ color: palette.ctaFg, fontSize: 15, fontWeight: '600' }}>
+                    {plan === 'pro' ? 'Manage Pro Plan' : 'Start 7-day free trial'}
+                  </Text>
+                )}
+              </Pressable>
+              <Text style={{ color: palette.muted, fontSize: 11, textAlign: 'center' }}>
+                Auto-renews · Restore · Terms · Privacy
+              </Text>
+            </View>
+          </View>
+        ) : (
+          /* Exact 6.2 Privacy, GDPR & Native Widgets */
+          <View style={{ gap: 14 }}>
+            <Text style={{ color: palette.ink, fontSize: 18, fontWeight: '700' }}>
+              Privacy &amp; Native
             </Text>
+
+            {/* Divided Toggle Card (exact 6.2) */}
+            <View
+              style={{
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: palette.border,
+                backgroundColor: palette.bg,
+                overflow: 'hidden',
+              }}
+            >
+              <View style={{ padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                    Delete audio after transcribe
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>Keep text &amp; timestamps</Text>
+                </View>
+                <Switch
+                  value={autoDeleteAudio}
+                  onValueChange={setAutoDeleteAudio}
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                />
+              </View>
+              <View style={{ height: 1, backgroundColor: palette.border }} />
+              <View style={{ padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                    EU GDPR Data Region
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>Frankfurt storage</Text>
+                </View>
+                <Switch
+                  value={euRegion}
+                  onValueChange={setEuRegion}
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                />
+              </View>
+              <View style={{ height: 1, backgroundColor: palette.border }} />
+              <View style={{ padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                    On-device Whisper · v1.1
+                  </Text>
+                  <Text style={{ color: palette.muted, fontSize: 12 }}>Offline, zero upload</Text>
+                </View>
+                <Switch
+                  value={onDevice}
+                  onValueChange={setOnDevice}
+                  trackColor={{ false: palette.border, true: palette.accent }}
+                />
+              </View>
+            </View>
+
+            {/* Exact 6.2 iOS Live Activity Widget Card */}
+            <View
+              style={{
+                padding: 13,
+                borderRadius: 14,
+                backgroundColor: '#0E1015',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.1)',
+                gap: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: palette.record }} />
+                  <Text style={{ color: '#E2E5EC', fontSize: 12, fontWeight: '600' }}>
+                    iOS Live Activity
+                  </Text>
+                </View>
+                <Text style={{ color: '#E2E5EC', fontSize: 12 }}>42:18</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {['Lock Widget', 'Watch App', 'Siri / Tile'].map((lbl) => (
+                  <View
+                    key={lbl}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(255,255,255,0.1)',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ color: '#E2E5EC', fontSize: 11 }}>{lbl}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* 12 Locales + Theme */}
+            <View
+              style={{
+                padding: 13,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: palette.border,
+                backgroundColor: palette.bg,
+                gap: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Globe size={14} color={palette.accent} />
+                  <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                    12 UI Locales &amp; Theme
+                  </Text>
+                </View>
+                <Pressable onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                  <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
+                    {theme === 'dark' ? 'Switch Light' : 'Switch Dark'}
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {LOCALES.map((l) => {
+                  const active = l.code === locale.code;
+                  return (
+                    <Pressable
+                      key={l.code}
+                      onPress={() => setLocale(l.code)}
+                      style={{
+                        paddingHorizontal: 9,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: active ? palette.cta : palette.subtle,
+                      }}
+                    >
+                      <Text style={{ color: active ? palette.ctaFg : palette.ink, fontSize: 11, fontWeight: '600' }}>
+                        {l.short}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* MCP Server & GDPR Export */}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                onPress={handleMcpToken}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  paddingVertical: 10,
+                  borderRadius: 11,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                }}
+              >
+                <KeyRound size={13} color={palette.ink} />
+                <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>
+                  {mcpToken ? 'Rotate MCP' : 'MCP Token'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleGdprExport}
+                style={{
+                  flex: 1,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingVertical: 10,
+                  borderRadius: 11,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                }}
+              >
+                <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>
+                  GDPR Export
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={signOut}
+                style={{
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 11,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                }}
+              >
+                <LogOut size={14} color={palette.muted} />
+              </Pressable>
+            </View>
+
+            {mcpToken && (
+              <Text selectable style={{ color: palette.ok, fontSize: 11 }}>
+                MCP: {mcpToken}
+              </Text>
+            )}
+
+            {/* Exact 6.2 Outlined Red Delete Button */}
+            <Pressable
+              onPress={confirmDelete}
+              style={{
+                paddingVertical: 12,
+                borderRadius: 13,
+                borderWidth: 1,
+                borderColor: palette.record,
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: palette.record, fontSize: 13, fontWeight: '600' }}>
+                Delete account &amp; all data
+              </Text>
+            </Pressable>
           </View>
         )}
-        <Pressable
-          disabled={busyMcp}
-          onPress={handleGenerateMcp}
-          style={{
-            backgroundColor: palette.subtle,
-            borderWidth: 1,
-            borderColor: palette.border,
-            borderRadius: 10,
-            paddingVertical: 10,
-            alignItems: 'center',
-          }}
-        >
-          <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
-            {busyMcp ? 'Generating...' : mcpToken ? 'Rotate MCP Token' : 'Generate Read-Only MCP Token'}
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Privacy & GDPR */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 12,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <ShieldCheck size={15} color={palette.ok} />
-          <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-            Privacy &amp; GDPR Controls
-          </Text>
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.ink, fontSize: 13 }}>Auto-delete raw audio (30d)</Text>
-          <Switch
-            value={autoDeleteAudio}
-            onValueChange={setAutoDeleteAudio}
-            trackColor={{ false: palette.border, true: palette.accent }}
-          />
-        </View>
-
-        <Pressable
-          onPress={handleGdprExport}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            backgroundColor: palette.subtle,
-            borderWidth: 1,
-            borderColor: palette.border,
-            borderRadius: 10,
-            paddingVertical: 11,
-          }}
-        >
-          <Download size={15} color={palette.ink} />
-          <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
-            Export My Data (GDPR Art. 20)
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={confirmDeleteAccount}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            backgroundColor: palette.recordSoft,
-            borderWidth: 1,
-            borderColor: palette.record,
-            borderRadius: 10,
-            paddingVertical: 11,
-          }}
-        >
-          <Trash2 size={15} color={palette.record} />
-          <Text style={{ color: palette.record, fontSize: 13, fontWeight: '700' }}>
-            Delete Account &amp; Crypto-Shred Data
-          </Text>
-        </Pressable>
       </View>
     </ScrollView>
   );

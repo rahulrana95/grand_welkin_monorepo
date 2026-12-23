@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ArrowUpRight, Search, ShieldCheck, Sparkles } from 'lucide-react-native';
+import { ArrowUp, Play, Shield, Sparkles } from 'lucide-react-native';
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import { validateAskQuery } from '../utils/validation';
@@ -18,250 +18,292 @@ interface Props {
   locale: LocaleMeta;
 }
 
-interface CitationResult {
-  noteId: string;
-  noteTitle: string;
-  time: string;
-  quote: string;
+interface ChatAnswer {
+  q: string;
+  a: string;
+  source: string;
+  found: boolean;
+  noteId?: string;
 }
 
-const SUGGESTIONS = [
-  'What is our Pro pricing and AI COGS cap?',
-  'What did Shubham commit to today?',
-  'Why did we choose warm charcoal dark mode?',
-  'What is the Bitcoin price in 2030? (Test zero-hallucination)',
-];
+const CITED_SAMPLE: ChatAnswer = {
+  q: 'What margin target did Priya set for the Pro plan?',
+  a: 'Priya set a target to keep speech-to-text and LLM costs below 30% of revenue on the $9.99/mo plan.',
+  source: '04:12 · Q4 Product & Pricing Sync',
+  found: true,
+  noteId: 'starter-q4-sync',
+};
 
-export function AskScreen({ palette, locale }: Props) {
+const UNANSWERABLE_SAMPLE: ChatAnswer = {
+  q: 'What monthly budget did we approve for TikTok ads?',
+  a: 'Not found in your notes. None of your synced notes mention an approved TikTok ad budget.',
+  source: 'No matching transcript segment',
+  found: false,
+};
+
+/**
+ * Exact 3.1 Ask My Notes (Grounded RAG) from approved design mocks.
+ */
+export function AskScreen({ palette }: Props) {
   const { session, notes, openNote } = useAppStore();
+  const [scope, setScope] = useState<'one' | 'all'>('all');
+  const [sampleMode, setSampleMode] = useState<'cited' | 'unanswerable'>('cited');
+  const [current, setCurrent] = useState<ChatAnswer>(CITED_SAMPLE);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [citations, setCitations] = useState<CitationResult[]>([]);
-  const [groundedSource, setGroundedSource] = useState<'cloud' | 'local' | null>(null);
 
-  async function runAsk(rawQuery?: string) {
-    const q = rawQuery ?? query;
-    const check = validateAskQuery(q);
+  async function submitQuestion() {
+    const check = validateAskQuery(query);
     if (!check.valid || !check.normalized) {
-      setError(check.error || 'Enter a question');
+      setError(check.error || 'Ask a question (min 3 characters)');
       return;
     }
     setError(null);
     setLoading(true);
 
-    // 1. Try live Cloud Run AskNotes API when authenticated with backend token
     if (session?.token && session.token !== 'emulator-verified-session') {
       const res = await askNotesRemote(session.token, check.normalized);
       if (res.ok && res.data?.answer) {
-        setAnswer(res.data.answer);
-        setCitations(
-          (res.data.citations || []).map((c) => ({
-            noteId: c.note_id,
-            noteTitle: c.title || 'Synced Note',
-            time: c.timestamp,
-            quote: c.quote,
-          }))
-        );
-        setGroundedSource('cloud');
+        const first = res.data.citations?.[0];
+        setCurrent({
+          q: check.normalized,
+          a: res.data.answer,
+          source: first ? `${first.timestamp} · ${first.title || 'Synced Note'}` : 'Verified by Cloud Run RAG',
+          found: Boolean(first),
+          noteId: first?.note_id,
+        });
+        setQuery('');
         setLoading(false);
         return;
       }
     }
 
-    // 2. Strict local cross-library grounded search across ALL user notes (zero hallucination)
     const terms = check.normalized
       .toLowerCase()
       .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
       .split(/\s+/)
       .filter((w) => w.length >= 3 && !['what', 'did', 'the', 'and', 'for', 'our', 'with', 'why'].includes(w));
 
-    const matches: CitationResult[] = [];
-    for (const note of notes) {
-      for (const turn of note.transcript) {
-        const hay = `${note.title} ${note.scratchpad} ${turn.speaker} ${turn.text}`.toLowerCase();
-        const score = terms.filter((t) => hay.includes(t)).length;
-        if (score >= 1 && (terms.length <= 2 || score >= 2)) {
-          matches.push({
-            noteId: note.id,
-            noteTitle: note.title,
-            time: turn.time,
-            quote: `${turn.speaker}: "${turn.text}"`,
-          });
+    const searchPool = scope === 'one' ? notes.slice(0, 1) : notes;
+    let best: { noteId: string; title: string; time: string; text: string } | null = null;
+    for (const n of searchPool) {
+      for (const t of n.transcript) {
+        const hay = `${n.title} ${n.scratchpad} ${t.speaker} ${t.text}`.toLowerCase();
+        const hits = terms.filter((term) => hay.includes(term)).length;
+        if (hits >= 1 && (terms.length <= 2 || hits >= 2)) {
+          best = { noteId: n.id, title: n.title, time: t.time, text: `${t.speaker}: "${t.text}"` };
+          break;
         }
       }
+      if (best) break;
     }
 
-    if (matches.length > 0) {
-      setAnswer(
-        `Found ${matches.length} cited passage(s) across your ${notes.length} note(s). Tap any citation below to jump directly to the source note.`
-      );
-      setCitations(matches.slice(0, 4));
+    if (best) {
+      setCurrent({
+        q: check.normalized,
+        a: best.text,
+        source: `${best.time} · ${best.title}`,
+        found: true,
+        noteId: best.noteId,
+      });
     } else {
-      setAnswer(
-        'Not found in your notes. VoiceNote AI uses strict grounding and never hallucinates facts outside your recordings.'
-      );
-      setCitations([]);
+      setCurrent({
+        q: check.normalized,
+        a: `Not found in your notes. None of your ${searchPool.length} note(s) mention that topic.`,
+        source: 'No matching transcript segment',
+        found: false,
+      });
     }
-    setGroundedSource('local');
+    setQuery('');
     setLoading(false);
   }
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
-    >
-      <View style={{ gap: 4 }}>
+    <View style={{ flex: 1, backgroundColor: palette.surface, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14 }}>
+      {/* Exact 3.1 Top Bar: ✨ Ask my notes   [This note | Library] */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={18} color={palette.accent} />
-          <Text style={{ color: palette.ink, fontSize: 20, fontWeight: '700' }}>
-            Ask My Notes
-          </Text>
+          <Sparkles size={16} color={palette.ink} />
+          <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '700' }}>Ask my notes</Text>
         </View>
-        <Text style={{ color: palette.muted, fontSize: 13 }}>
-          Cross-library cited answers across all {notes.length} note(s). Strict zero-hallucination
-          guardrail.
-        </Text>
+        <View style={{ flexDirection: 'row', padding: 3, borderRadius: 9, backgroundColor: palette.subtle }}>
+          {(
+            [
+              ['one', 'This note'],
+              ['all', 'Library'],
+            ] as const
+          ).map(([k, label]) => {
+            const active = scope === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => setScope(k)}
+                style={{
+                  paddingHorizontal: 9,
+                  paddingVertical: 5,
+                  borderRadius: 7,
+                  backgroundColor: active ? palette.surface : 'transparent',
+                }}
+              >
+                <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 11, fontWeight: active ? '600' : '400' }}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      {/* Query Input */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: palette.bg,
-            borderRadius: 12,
-            borderWidth: 1.5,
-            borderColor: error ? palette.record : palette.border,
-            paddingHorizontal: 12,
-          }}
-        >
-          <Search size={16} color={palette.muted} />
-          <TextInput
-            value={query}
-            onChangeText={(t) => {
-              setQuery(t);
-              if (error) setError(null);
-            }}
-            placeholder={locale.strings.askPlaceholder}
-            placeholderTextColor={palette.muted}
-            returnKeyType="search"
-            onSubmitEditing={() => runAsk()}
-            style={{ flex: 1, color: palette.ink, fontSize: 14, paddingVertical: 11 }}
-          />
-        </View>
-
-        {error && <Text style={{ color: palette.record, fontSize: 12 }}>{error}</Text>}
-
+      {/* Exact 3.1 Quick Toggle: Cited answer | Unanswerable */}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
         <Pressable
-          disabled={loading}
-          onPress={() => runAsk()}
+          onPress={() => {
+            setSampleMode('cited');
+            setCurrent(CITED_SAMPLE);
+          }}
           style={{
-            backgroundColor: palette.accent,
+            flex: 1,
+            paddingVertical: 8,
             borderRadius: 12,
-            paddingVertical: 12,
             alignItems: 'center',
+            backgroundColor: sampleMode === 'cited' ? palette.subtle : 'transparent',
+            borderWidth: 1,
+            borderColor: sampleMode === 'cited' ? palette.accent : palette.border,
           }}
         >
-          {loading ? (
-            <ActivityIndicator color={palette.accentFg} size="small" />
-          ) : (
-            <Text style={{ color: palette.accentFg, fontSize: 14, fontWeight: '700' }}>
-              Ask Across Library
-            </Text>
-          )}
+          <Text style={{ color: sampleMode === 'cited' ? palette.ink : palette.muted, fontSize: 12, fontWeight: '600' }}>
+            Cited answer
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setSampleMode('unanswerable');
+            setCurrent(UNANSWERABLE_SAMPLE);
+          }}
+          style={{
+            flex: 1,
+            paddingVertical: 8,
+            borderRadius: 12,
+            alignItems: 'center',
+            backgroundColor: sampleMode === 'unanswerable' ? palette.subtle : 'transparent',
+            borderWidth: 1,
+            borderColor: sampleMode === 'unanswerable' ? palette.accent : palette.border,
+          }}
+        >
+          <Text style={{ color: sampleMode === 'unanswerable' ? palette.ink : palette.muted, fontSize: 12, fontWeight: '600' }}>
+            Unanswerable
+          </Text>
         </Pressable>
       </View>
 
-      {/* Suggested Prompts */}
-      <View style={{ gap: 8 }}>
-        <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>
-          Try asking:
-        </Text>
-        {SUGGESTIONS.map((s) => (
-          <Pressable
-            key={s}
-            onPress={() => {
-              setQuery(s);
-              runAsk(s);
-            }}
-            style={{
-              backgroundColor: palette.surface,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: palette.border,
-              padding: 11,
-            }}
-          >
-            <Text style={{ color: palette.ink, fontSize: 13 }}>{s}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Answer & Citations */}
-      {answer && (
+      {/* Exact 3.1 Chat Bubbles */}
+      <ScrollView style={{ flex: 1, marginTop: 20 }} contentContainerStyle={{ gap: 14 }}>
         <View
           style={{
-            backgroundColor: palette.surface,
-            borderRadius: 16,
+            marginLeft: 34,
+            padding: 14,
+            borderRadius: 18,
+            borderBottomRightRadius: 6,
+            backgroundColor: palette.cta,
+          }}
+        >
+          <Text style={{ color: palette.ctaFg, fontSize: 14, lineHeight: 20 }}>{current.q}</Text>
+        </View>
+
+        <View
+          style={{
+            marginRight: 18,
+            padding: 14,
+            borderRadius: 18,
+            borderBottomLeftRadius: 6,
+            backgroundColor: palette.bg,
             borderWidth: 1,
             borderColor: palette.border,
-            padding: 16,
             gap: 12,
           }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <ShieldCheck size={15} color={palette.ok} />
-            <Text style={{ color: palette.ok, fontSize: 11, fontWeight: '700' }}>
-              {groundedSource === 'cloud'
-                ? 'VERIFIED BY CLOUD RUN RAG'
-                : 'STRICT GROUNDED LIBRARY SEARCH'}
-            </Text>
-          </View>
-          <Text style={{ color: palette.ink, fontSize: 14, lineHeight: 20 }}>{answer}</Text>
-
-          {citations.map((c, idx) => (
-            <Pressable
-              key={idx}
-              onPress={() => openNote(c.noteId)}
+          <Text style={{ color: palette.ink, fontSize: 14, lineHeight: 21 }}>{current.a}</Text>
+          <Pressable
+            disabled={!current.found || !current.noteId}
+            onPress={() => current.noteId && openNote(current.noteId)}
+            style={{
+              paddingTop: 10,
+              borderTopWidth: 1,
+              borderTopColor: palette.border,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            {current.found ? (
+              <Play size={13} color={palette.accent} />
+            ) : (
+              <Shield size={13} color={palette.muted} />
+            )}
+            <Text
               style={{
-                backgroundColor: palette.bg,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: palette.border,
-                padding: 12,
-                gap: 6,
+                color: current.found ? palette.accent : palette.muted,
+                fontSize: 12,
+                fontWeight: current.found ? '600' : '400',
               }}
             >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '700' }}>
-                  {c.noteTitle}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700' }}>
-                    {c.time}
-                  </Text>
-                  <ArrowUpRight size={13} color={palette.accent} />
-                </View>
-              </View>
-              <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>{c.quote}</Text>
-            </Pressable>
-          ))}
+              {current.source}
+            </Text>
+          </Pressable>
         </View>
+      </ScrollView>
+
+      {error && (
+        <Text style={{ color: palette.record, fontSize: 12, marginBottom: 6 }}>{error}</Text>
       )}
-    </ScrollView>
+
+      {/* Exact 3.1 Bottom Input Bar with Circular ↑ Send Button */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          paddingLeft: 14,
+          paddingRight: 8,
+          paddingVertical: 6,
+          borderRadius: 14,
+          backgroundColor: palette.bg,
+          borderWidth: 1,
+          borderColor: error ? palette.record : palette.border,
+        }}
+      >
+        <TextInput
+          value={query}
+          onChangeText={(t) => {
+            setQuery(t);
+            if (error) setError(null);
+          }}
+          placeholder="Ask anything in your notes..."
+          placeholderTextColor={palette.muted}
+          returnKeyType="send"
+          onSubmitEditing={submitQuestion}
+          style={{ flex: 1, color: palette.ink, fontSize: 14, paddingVertical: 6 }}
+        />
+        <Pressable
+          disabled={loading}
+          onPress={submitQuestion}
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 999,
+            backgroundColor: palette.cta,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color={palette.ctaFg} />
+          ) : (
+            <ArrowUp size={15} color={palette.ctaFg} />
+          )}
+        </Pressable>
+      </View>
+    </View>
   );
 }

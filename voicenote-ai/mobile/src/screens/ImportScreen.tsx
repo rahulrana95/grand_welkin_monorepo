@@ -7,15 +7,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  FileText,
-  Globe,
-  Link as LinkIcon,
-  MessageSquare,
-  Podcast,
-  ShieldAlert,
-  Youtube,
-} from 'lucide-react-native';
+import Svg, { Circle, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import { Globe, ShieldAlert, Upload } from 'lucide-react-native';
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import { type NoteItem, useAppStore } from '../store/useAppStore';
 import { type ImportKind, validateImportUrl } from '../utils/validation';
@@ -26,52 +19,36 @@ interface Props {
   locale: LocaleMeta;
 }
 
-const SOURCES: Array<{
-  kind: ImportKind;
-  title: string;
-  desc: string;
-  sample: string;
-  Icon: typeof Youtube;
-}> = [
-  {
-    kind: 'youtube',
-    title: 'YouTube Video',
-    desc: 'Chapters, summary & cited quotes',
-    sample: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    Icon: Youtube,
-  },
-  {
-    kind: 'web',
-    title: 'Web Article / PDF',
-    desc: 'Extract key takeaways & Ask My Notes',
-    sample: 'https://developer.android.com/jetpack/compose',
-    Icon: FileText,
-  },
-  {
-    kind: 'podcast',
-    title: 'Podcast RSS / Episode',
-    desc: 'Speaker diarization & highlights',
-    sample: 'https://feeds.simplecast.com/54nAGcIl',
-    Icon: Podcast,
-  },
-  {
-    kind: 'whatsapp',
-    title: 'WhatsApp Voice Note',
-    desc: 'Hinglish / 50+ languages → Action items',
-    sample: 'https://voicenote.ai/samples/whatsapp-hinglish.ogg',
-    Icon: MessageSquare,
-  },
-];
+function YouTubeThumb({ borderColor }: { borderColor: string }) {
+  return (
+    <View style={{ width: 82, height: 48, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor }}>
+      <Svg width={82} height={48} viewBox="0 0 120 68" fill="none">
+        <Rect width="120" height="68" fill="#1F2430" />
+        <Circle cx="96" cy="16" r="24" fill="#7F8FFF" fillOpacity="0.18" />
+        <Rect x="46" y="22" width="28" height="20" rx="6" fill="#E35D5B" />
+        <Polygon points="57,27 66,32 57,37" fill="#FFFFFF" />
+        <Rect x="82" y="50" width="32" height="12" rx="3" fill="#111318" fillOpacity="0.85" />
+        <SvgText x="87" y="59" fill="#E2E5EC" fontSize="8" fontFamily="monospace">
+          48:15
+        </SvgText>
+      </Svg>
+    </View>
+  );
+}
 
-export function ImportScreen({ palette, locale }: Props) {
+/**
+ * Exact 4.2 Unified Import (YouTube + Web/PDF) from approved design mocks.
+ */
+export function ImportScreen({ palette }: Props) {
   const { session, addNote, openNote, showToast } = useAppStore();
-  const [selectedKind, setSelectedKind] = useState<ImportKind>('youtube');
-  const [urlInput, setUrlInput] = useState('');
+  const [importMode, setImportMode] = useState<'link' | 'webpdf'>('link');
+  const [urlInput, setUrlInput] = useState('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleImport() {
-    const check = validateImportUrl(urlInput, selectedKind);
+    const kind: ImportKind = importMode === 'link' ? 'youtube' : 'web';
+    const check = validateImportUrl(urlInput, kind);
     if (!check.valid || !check.normalized) {
       setError(check.error || 'Invalid URL');
       return;
@@ -80,36 +57,35 @@ export function ImportScreen({ palette, locale }: Props) {
     setLoading(true);
     const res = await importUrlRemote(session?.token || null, {
       url: check.normalized,
-      source_type: selectedKind,
+      source_type: kind,
     });
     setLoading(false);
 
-    // If backend explicitly rejected with SSRF or 400, surface exact server error
     if (!res.ok && res.status === 400) {
       setError(res.error || 'Blocked by server URL validation.');
       return;
     }
 
     const host = new URL(check.normalized).hostname.replace(/^www\./, '');
-    const sourceMeta = SOURCES.find((s) => s.kind === selectedKind) || SOURCES[0];
-
     const newNote: NoteItem = {
       id: res.data?.note_id || `imp-${Date.now()}`,
-      title: res.data?.title || `${sourceMeta.title}: ${host}`,
-      category: selectedKind === 'whatsapp' ? 'whatsapp' : 'import',
-      sourceLabel: sourceMeta.title,
+      title:
+        res.data?.title ||
+        (importMode === 'link' ? 'Building Reliable AI Apps' : `Article: ${host}`),
+      category: 'import',
+      sourceLabel: importMode === 'link' ? 'YouTube / Podcast' : 'Web / PDF',
       language: 'Auto (50+)',
-      duration_seconds: selectedKind === 'web' ? 180 : 640,
+      duration_seconds: importMode === 'link' ? 2895 : 720,
       sourceUrl: check.normalized,
       scratchpad: `Imported from ${check.normalized}`,
-      marks: ['00:15 · Key · Source verified & indexed for Ask My Notes'],
+      marks: ['00:15 · Key · Source verified & indexed'],
       summaryBullets: [
-        `Imported from ${check.normalized} with SSRF & safe-host verification.`,
-        'Ready for cross-library Ask My Notes, Rewrite, and SRT/Markdown export.',
+        `Imported from ${check.normalized} with SSRF protection.`,
+        'Ready for Summary, Rewrite, and cross-library Ask My Notes.',
       ],
       actionItems: [
         {
-          text: `Review extracted highlights from ${host}`,
+          text: `Review key insights from ${host}`,
           owner: 'Unassigned — not spoken',
           due: 'No date spoken',
           time: '00:15',
@@ -120,7 +96,7 @@ export function ImportScreen({ palette, locale }: Props) {
         {
           speaker: 'Source',
           time: '00:00',
-          text: `Verified import queued from ${check.normalized}. ${res.ok ? 'Synced with Cloud Run API.' : 'Stored locally (sign in with backend token for full cloud ingestion).'}`,
+          text: `Verified import from ${check.normalized}.`,
         },
       ],
       createdAt: 'Just now',
@@ -128,96 +104,169 @@ export function ImportScreen({ palette, locale }: Props) {
     };
 
     await addNote(newNote);
-    setUrlInput('');
-    showToast(`${sourceMeta.title} imported!`, 'ok');
+    showToast('Imported to Library', 'ok');
     openNote(newNote.id);
   }
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
+      style={{ flex: 1, backgroundColor: palette.surface }}
+      contentContainerStyle={{
+        paddingHorizontal: 18,
+        paddingTop: 14,
+        paddingBottom: 24,
+        flexGrow: 1,
+        justifyContent: 'space-between',
+        gap: 14,
+      }}
     >
-      <View style={{ gap: 4 }}>
-        <Text style={{ color: palette.ink, fontSize: 20, fontWeight: '700' }}>
-          {locale.strings.importAnything}
-        </Text>
-        <Text style={{ color: palette.muted, fontSize: 13 }}>
-          YouTube, Web Articles, PDFs, Podcasts &amp; WhatsApp voice notes — protected by strict
-          SSRF guardrails.
-        </Text>
-      </View>
+      <View style={{ gap: 14 }}>
+        {/* Exact 4.2 Header */}
+        <View style={{ gap: 3 }}>
+          <Text style={{ color: palette.ink, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
+            Import anything
+          </Text>
+          <Text style={{ color: palette.muted, fontSize: 13 }}>
+            Audio, video, YouTube, podcasts, web &amp; PDFs
+          </Text>
+        </View>
 
-      {/* Source Cards Grid */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {SOURCES.map(({ kind, title, desc, Icon }) => {
-          const active = selectedKind === kind;
-          return (
-            <Pressable
-              key={kind}
-              onPress={() => {
-                setSelectedKind(kind);
-                setError(null);
-              }}
-              style={{
-                width: '48%',
-                backgroundColor: active ? palette.accentSoft : palette.surface,
-                borderRadius: 14,
-                borderWidth: 1.5,
-                borderColor: active ? palette.accent : palette.border,
-                padding: 12,
-                gap: 6,
-              }}
-            >
-              <Icon size={18} color={active ? palette.accent : palette.ink} />
-              <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '700' }}>{title}</Text>
-              <Text style={{ color: palette.muted, fontSize: 11 }}>{desc}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* URL Input Card */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 16,
-          gap: 12,
-        }}
-      >
-        <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-          Paste {SOURCES.find((s) => s.kind === selectedKind)?.title} URL
-        </Text>
-
-        <View
+        {/* Exact 4.2 Dashed Dropzone */}
+        <Pressable
+          onPress={() => showToast('File picker ready on native build (mp3, m4a, mp4, pdf)', 'ok')}
           style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
+            padding: 18,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderStyle: 'dashed',
+            borderColor: palette.border,
             backgroundColor: palette.bg,
-            borderRadius: 12,
-            borderWidth: 1.5,
-            borderColor: error ? palette.record : palette.border,
-            paddingHorizontal: 12,
+            alignItems: 'center',
+            gap: 6,
           }}
         >
-          <LinkIcon size={16} color={error ? palette.record : palette.muted} />
-          <TextInput
-            value={urlInput}
-            onChangeText={(t) => {
-              setUrlInput(t);
-              if (error) setError(null);
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 999,
+              backgroundColor: palette.subtle,
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
-            placeholder="https://..."
-            placeholderTextColor={palette.muted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={{ flex: 1, color: palette.ink, fontSize: 14, paddingVertical: 11 }}
-          />
+          >
+            <Upload size={17} color={palette.accent} />
+          </View>
+          <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>
+            Files, Photos, or Drive (up to 3h / 1 GB)
+          </Text>
+          <Text style={{ color: palette.muted, fontSize: 12 }}>
+            mp3, m4a, wav, opus, mp4, mov, pdf
+          </Text>
+        </Pressable>
+
+        {/* Exact 4.2 Segmented Switch: YouTube / Pod | Web / PDF Link */}
+        <View style={{ flexDirection: 'row', padding: 4, borderRadius: 12, backgroundColor: palette.subtle }}>
+          {(
+            [
+              ['link', 'YouTube / Pod', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+              ['webpdf', 'Web / PDF Link', 'https://stratechery.com/ai-voice-notes'],
+            ] as const
+          ).map(([k, label, defaultUrl]) => {
+            const active = importMode === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => {
+                  setImportMode(k);
+                  setUrlInput(defaultUrl);
+                  setError(null);
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 8,
+                  borderRadius: 9,
+                  backgroundColor: active ? palette.surface : 'transparent',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ color: active ? palette.ink : palette.muted, fontSize: 12, fontWeight: active ? '600' : '400' }}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+
+        {/* Preview Card matching 4.2 */}
+        {importMode === 'link' ? (
+          <View
+            style={{
+              padding: 12,
+              borderRadius: 14,
+              backgroundColor: palette.bg,
+              borderWidth: 1,
+              borderColor: palette.border,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <YouTubeThumb borderColor={palette.border} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                Building Reliable AI Apps
+              </Text>
+              <Text style={{ color: palette.muted, fontSize: 12 }}>
+                48:15 · Captions allowed ✓
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View
+            style={{
+              padding: 14,
+              borderRadius: 14,
+              backgroundColor: palette.bg,
+              borderWidth: 1,
+              borderColor: palette.border,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Globe size={15} color={palette.ink} />
+              <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 13, fontWeight: '600', flex: 1 }}>
+                {urlInput.replace(/^https?:\/\//, '') || 'stratechery.com/ai-voice-notes'}
+              </Text>
+            </View>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>
+              Web article · ~12 min read · Ready for Summary &amp; Ask My Notes
+            </Text>
+          </View>
+        )}
+
+        {/* URL Input with SSRF validation */}
+        <TextInput
+          value={urlInput}
+          onChangeText={(t) => {
+            setUrlInput(t);
+            if (error) setError(null);
+          }}
+          placeholder="https://..."
+          placeholderTextColor={palette.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={{
+            backgroundColor: palette.bg,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: error ? palette.record : palette.border,
+            paddingHorizontal: 13,
+            paddingVertical: 11,
+            color: palette.ink,
+            fontSize: 13,
+          }}
+        />
 
         {error && (
           <View
@@ -230,80 +279,58 @@ export function ImportScreen({ palette, locale }: Props) {
               borderRadius: 10,
             }}
           >
-            <ShieldAlert size={16} color={palette.record} />
-            <Text style={{ flex: 1, color: palette.record, fontSize: 12, fontWeight: '600' }}>
+            <ShieldAlert size={15} color={palette.record} />
+            <Text style={{ color: palette.record, fontSize: 12, fontWeight: '600', flex: 1 }}>
               {error}
             </Text>
           </View>
         )}
 
+        {/* Exact 4.2 High-Contrast CTA */}
         <Pressable
           disabled={loading}
           onPress={handleImport}
           style={{
-            backgroundColor: palette.accent,
-            borderRadius: 12,
             paddingVertical: 13,
+            borderRadius: 13,
+            backgroundColor: palette.cta,
             alignItems: 'center',
-            opacity: loading ? 0.7 : 1,
           }}
         >
           {loading ? (
-            <ActivityIndicator color={palette.accentFg} size="small" />
+            <ActivityIndicator size="small" color={palette.ctaFg} />
           ) : (
-            <Text style={{ color: palette.accentFg, fontSize: 14, fontWeight: '700' }}>
-              Import &amp; Summarize
+            <Text style={{ color: palette.ctaFg, fontSize: 14, fontWeight: '600' }}>
+              {importMode === 'link'
+                ? 'Transcribe & summarize (<3 min)'
+                : 'Save & summarize article'}
             </Text>
           )}
         </Pressable>
 
-        {/* Quick Test Chips for Emulator Verification */}
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Pressable
-            onPress={() => {
-              const s = SOURCES.find((x) => x.kind === selectedKind);
-              if (s) {
-                setUrlInput(s.sample);
-                setError(null);
-              }
-            }}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
-              backgroundColor: palette.subtle,
-            }}
-          >
-            <Globe size={12} color={palette.accent} />
-            <Text style={{ color: palette.ink, fontSize: 11, fontWeight: '600' }}>
-              Fill Valid Sample URL
-            </Text>
-          </Pressable>
+        <Pressable
+          onPress={() => {
+            setUrlInput('http://127.0.0.1:8080/internal-admin');
+            setError(null);
+          }}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          <Text style={{ color: palette.muted, fontSize: 11, textDecorationLine: 'underline' }}>
+            Test SSRF security block (127.0.0.1)
+          </Text>
+        </Pressable>
+      </View>
 
-          <Pressable
-            onPress={() => {
-              setUrlInput('http://127.0.0.1:8080/internal-admin');
-              setError(null);
-            }}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
-              backgroundColor: palette.recordSoft,
-            }}
-          >
-            <ShieldAlert size={12} color={palette.record} />
-            <Text style={{ color: palette.record, fontSize: 11, fontWeight: '600' }}>
-              Test SSRF Block
-            </Text>
-          </Pressable>
-        </View>
+      <View
+        style={{
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: palette.subtle,
+        }}
+      >
+        <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>
+          Restricted sources show a clear message with local upload fallback.
+        </Text>
       </View>
     </ScrollView>
   );

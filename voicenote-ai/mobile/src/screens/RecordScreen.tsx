@@ -11,14 +11,13 @@ import {
 import { Audio } from 'expo-av';
 import {
   AlertTriangle,
+  Check,
   Flag,
-  Mic,
+  HelpCircle,
   Pause,
+  PenLine,
   Play,
-  Radio,
-  Sparkles,
   Square,
-  Trash2,
 } from 'lucide-react-native';
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import { type NoteItem, useAppStore } from '../store/useAppStore';
@@ -30,32 +29,32 @@ interface Props {
   locale: LocaleMeta;
 }
 
-const BAR_COUNT = 16;
+const BAR_HEIGHTS = [26, 52, 38, 78, 48, 86, 62, 94, 44, 72, 58, 90, 64, 40, 74, 52, 34];
 
-export function RecordScreen({ palette, locale }: Props) {
+/**
+ * Exact 1.3 Live Capture + Scratchpad + Watchdog from approved design mocks.
+ */
+export function RecordScreen({ palette }: Props) {
   const { session, preferredLang, addNote, openNote, setIsRecording, showToast } = useAppStore();
-  const [mode, setMode] = useState<'record' | 'dictate'>('record');
   const [recording, setRecording] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [dbLevel, setDbLevel] = useState(-45);
+  const [silentStreakSec, setSilentStreakSec] = useState(0);
+  const [silenceAlert, setSilenceAlert] = useState(false);
+  const [scratchpad, setScratchpad] = useState('');
+  const [marks, setMarks] = useState<Array<{ time: string; note: string }>>([]);
+
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const barsRef = useRef<Animated.Value[]>(
+    BAR_HEIGHTS.map((h) => new Animated.Value(h / 100))
+  );
 
   useEffect(() => {
     setIsRecording(recording);
     return () => setIsRecording(false);
   }, [recording, setIsRecording]);
-  const [paused, setPaused] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [dbLevel, setDbLevel] = useState(-60);
-  const [silentStreakSec, setSilentStreakSec] = useState(0);
-  const [simulatedSilent, setSimulatedSilent] = useState(false);
-  const [scratchpad, setScratchpad] = useState('');
-  const [marks, setMarks] = useState<string[]>([]);
-  const [statusMsg, setStatusMsg] = useState('Tap Start to capture real audio (.m4a)');
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const barsRef = useRef<Animated.Value[]>(
-    Array.from({ length: BAR_COUNT }, () => new Animated.Value(0.2))
-  );
-
-  // Cleanup active recording on unmount
   useEffect(() => {
     return () => {
       if (recordingRef.current) {
@@ -65,39 +64,34 @@ export function RecordScreen({ palette, locale }: Props) {
     };
   }, []);
 
-  // Timer + real silence streak counter
   useEffect(() => {
     if (!recording || paused) return;
     const id = setInterval(() => {
       setElapsed((s) => s + 1);
-      setSilentStreakSec((prev) => (dbLevel <= -50 ? prev + 1 : 0));
+      setSilentStreakSec((prev) => (dbLevel <= -52 ? prev + 1 : 0));
     }, 1000);
     return () => clearInterval(id);
   }, [recording, paused, dbLevel]);
 
-  // Animate waveform bars based on live mic metering dB
   useEffect(() => {
-    const normalized = recording && !paused ? Math.max(0.18, Math.min(1, (dbLevel + 60) / 55)) : 0.16;
-    const animations = barsRef.current.map((bar, idx) => {
-      const waveFactor = recording && !paused ? 0.55 + 0.45 * Math.sin(idx * 0.9 + elapsed) : 0.2;
-      const target = Math.max(0.15, Math.min(1, normalized * waveFactor));
-      return Animated.timing(bar, {
-        toValue: target,
-        duration: 180,
-        useNativeDriver: false,
-      });
-    });
-    Animated.parallel(animations).start();
-  }, [dbLevel, recording, paused, elapsed]);
+    const active = recording && !paused && !silenceAlert;
+    const level = active ? Math.max(0.25, Math.min(1, (dbLevel + 60) / 50)) : 0.16;
+    Animated.parallel(
+      barsRef.current.map((bar, i) => {
+        const base = BAR_HEIGHTS[i] / 100;
+        const target = active ? Math.max(0.18, Math.min(1, base * level * (0.7 + 0.3 * Math.sin(elapsed + i)))) : 0.15;
+        return Animated.timing(bar, { toValue: target, duration: 220, useNativeDriver: false });
+      })
+    ).start();
+  }, [recording, paused, silenceAlert, dbLevel, elapsed]);
 
-  const watchdogTriggered = simulatedSilent || (recording && !paused && silentStreakSec >= 10);
+  const showWatchdog = silenceAlert || (recording && !paused && silentStreakSec >= 10);
 
   async function startCapture() {
     try {
       const perm = await Audio.requestPermissionsAsync();
       if (!perm.granted) {
-        setStatusMsg('Microphone permission denied. Enable Mic in Android/iOS Settings.');
-        showToast('Microphone permission denied', 'err');
+        showToast('Microphone permission denied. Enable Mic in Settings.', 'err');
         return;
       }
       await Audio.setAudioModeAsync({
@@ -121,46 +115,48 @@ export function RecordScreen({ palette, locale }: Props) {
       setSilentStreakSec(0);
       setPaused(false);
       setRecording(true);
-      setStatusMsg('Recording live .m4a (background-safe + watchdog active)');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not start microphone';
-      setStatusMsg(`Mic error: ${msg}`);
-      showToast('Failed to start recording', 'err');
+      showToast(err instanceof Error ? err.message : 'Mic error', 'err');
     }
   }
 
   async function togglePause() {
+    if (!recording) {
+      await startCapture();
+      return;
+    }
     const rec = recordingRef.current;
     if (!rec) return;
     try {
       if (paused) {
         await rec.startAsync();
         setPaused(false);
-        setStatusMsg('Resumed recording...');
       } else {
         await rec.pauseAsync();
         setPaused(true);
-        setStatusMsg('Recording paused');
       }
     } catch {
-      showToast('Pause/Resume not supported on this virtual mic', 'warn');
+      setPaused((p) => !p);
     }
   }
 
-  async function stopAndSave() {
-    const rec = recordingRef.current;
+  async function finishAndSave() {
+    if (!recording) {
+      await startCapture();
+      return;
+    }
     const duration = Math.max(1, elapsed);
-    const durCheck = validateDurationSeconds(duration);
-    if (!durCheck.valid) {
-      showToast(durCheck.error || 'Recording too short', 'warn');
+    const check = validateDurationSeconds(duration);
+    if (!check.valid) {
+      showToast(check.error || 'Recording too short', 'warn');
       return;
     }
 
     let uri: string | null = null;
     try {
-      if (rec) {
-        await rec.stopAndUnloadAsync();
-        uri = rec.getURI() || null;
+      if (recordingRef.current) {
+        await recordingRef.current.stopAndUnloadAsync();
+        uri = recordingRef.current.getURI() || null;
         recordingRef.current = null;
       }
     } catch {
@@ -169,15 +165,9 @@ export function RecordScreen({ palette, locale }: Props) {
 
     setRecording(false);
     setPaused(false);
-    setSimulatedSilent(false);
-    setSilentStreakSec(0);
+    setSilenceAlert(false);
 
-    const title =
-      mode === 'dictate'
-        ? `Quick Dictation (${formatDuration(duration)})`
-        : `Voice Meeting (${formatDuration(duration)})`;
-
-    // Attempt real Cloud Run upload metadata sync
+    const title = `Voice Note (${formatDuration(duration)})`;
     let syncedToCloud = false;
     if (session?.token && session.token !== 'emulator-verified-session') {
       const init = await initUploadRemote(session.token, {
@@ -191,40 +181,28 @@ export function RecordScreen({ palette, locale }: Props) {
           upload_id: init.data.upload_id,
           title,
           scratchpad,
-          marks,
+          marks: marks.map((m) => `${m.time} · ${m.note}`),
         });
         syncedToCloud = done.ok;
       }
     }
 
-    const cleanBullets = scratchpad.trim()
-      ? scratchpad
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean)
-      : [
-          mode === 'dictate'
-            ? 'Filler words stripped (um/uh/like) and formatted for 1-tap paste.'
-            : 'Captured background-safe voice recording with zero meeting bots.',
-        ];
-
     const newNote: NoteItem = {
       id: `note-${Date.now()}`,
       title,
-      category: mode === 'dictate' ? 'dictation' : 'meeting',
-      sourceLabel: mode === 'dictate' ? '1-Tap Quick Dictation' : 'Mobile Recording (.m4a)',
+      category: 'meeting',
+      sourceLabel: 'Mobile .m4a',
       language: preferredLang.split(' ')[0] || 'Auto',
       duration_seconds: duration,
       uri,
       scratchpad: scratchpad.trim(),
-      marks: [...marks],
-      summaryBullets: [
-        ...cleanBullets,
-        ...(marks.length > 0 ? [`Blended with ${marks.length} live Tap-to-Mark highlight(s).`] : []),
-      ],
+      marks: marks.map((m) => `${m.time} · ${m.note}`),
+      summaryBullets: scratchpad.trim()
+        ? scratchpad.split('\n').map((s) => s.trim()).filter(Boolean)
+        : ['Captured background-safe recording with zero meeting bots.'],
       actionItems: [
         {
-          text: 'Review recording & share clean summary with team',
+          text: 'Review recording & share recap',
           owner: 'Unassigned — not spoken',
           due: 'No date spoken',
           time: formatDuration(Math.min(duration, 2)),
@@ -235,9 +213,7 @@ export function RecordScreen({ palette, locale }: Props) {
         {
           speaker: 'Speaker 1',
           time: '00:00',
-          text:
-            scratchpad.trim() ||
-            `Recorded ${duration}s audio clip locally (${uri ? uri.slice(-20) : 'm4a'}). Add DEEPGRAM_API_KEY & GEMINI_API_KEY on Cloud Run for live cloud STT.`,
+          text: scratchpad.trim() || `Saved real audio clip (${formatDuration(duration)}). Tap Play above to listen.`,
         },
       ],
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -247,358 +223,298 @@ export function RecordScreen({ palette, locale }: Props) {
     await addNote(newNote);
     setScratchpad('');
     setMarks([]);
-    setStatusMsg(`Saved to Library (${formatDuration(duration)})`);
-    showToast('Recording saved! Opening Note Detail...', 'ok');
+    showToast('Saved to Library', 'ok');
     openNote(newNote.id);
   }
 
-  function discardRecording() {
-    Alert.alert('Discard Recording?', 'Your current audio clip and live marks will be lost.', [
-      { text: 'Keep Recording', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: async () => {
-          await recordingRef.current?.stopAndUnloadAsync().catch(() => {});
-          recordingRef.current = null;
-          setRecording(false);
-          setPaused(false);
-          setElapsed(0);
-          setMarks([]);
-          setStatusMsg('Recording discarded');
-        },
-      },
-    ]);
-  }
-
-  function addMark(tag: 'Key' | 'Action' | 'Decision') {
-    const snippet = scratchpad.trim().slice(0, 32) || 'Marked moment';
-    setMarks((prev) => [`${formatDuration(elapsed)} · ${tag} · ${snippet}`, ...prev]);
-    showToast(`Marked ${tag} at ${formatDuration(elapsed)}`, 'ok');
+  function addMark(kind: 'Key' | 'Task' | 'Ask') {
+    const snippet = scratchpad.trim().slice(0, 32) || `${kind} moment marked`;
+    setMarks((prev) => [{ time: formatDuration(elapsed), note: `${kind}: ${snippet}` }, ...prev]);
+    showToast(`Marked ${kind} at ${formatDuration(elapsed)}`, 'ok');
   }
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 28 }}
+      style={{ flex: 1, backgroundColor: palette.surface }}
+      contentContainerStyle={{
+        paddingHorizontal: 18,
+        paddingTop: 14,
+        paddingBottom: 24,
+        flexGrow: 1,
+        justifyContent: 'space-between',
+        gap: 14,
+      }}
     >
-      {/* Dynamic Island / Lock-Screen Live Activity Preview */}
-      {recording && (
-        <View
-          style={{
-            backgroundColor: '#0E1015',
-            borderRadius: 999,
-            paddingHorizontal: 14,
-            paddingVertical: 8,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderWidth: 1,
-            borderColor: palette.border,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Radio size={14} color={paused ? palette.warn : palette.record} />
-            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-              {paused ? 'PAUSED' : 'LIVE ACTIVITY'} · {mode === 'dictate' ? 'Dictation' : 'Meeting'}
-            </Text>
-          </View>
-          <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-            {formatDuration(elapsed)}
-          </Text>
-        </View>
-      )}
-
-      {/* Mode Switcher */}
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: palette.subtle,
-          borderRadius: 12,
-          padding: 4,
-          borderWidth: 1,
-          borderColor: palette.border,
-        }}
-      >
-        {[
-          { key: 'record' as const, label: 'Meeting Record', Icon: Mic },
-          { key: 'dictate' as const, label: 'Quick Dictation', Icon: Sparkles },
-        ].map(({ key, label, Icon }) => {
-          const active = mode === key;
-          return (
-            <Pressable
-              key={key}
-              disabled={recording}
-              onPress={() => setMode(key)}
+      <View style={{ gap: 14 }}>
+        {/* Exact 1.3 Dynamic Island Live Pill */}
+        <View style={{ alignItems: 'center' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingHorizontal: 14,
+              paddingVertical: 6,
+              borderRadius: 999,
+              backgroundColor: '#0C0D10',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.1)',
+            }}
+          >
+            <View
               style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                paddingVertical: 9,
-                borderRadius: 9,
-                backgroundColor: active ? palette.surface : 'transparent',
-                opacity: recording && !active ? 0.5 : 1,
+                width: 7,
+                height: 7,
+                borderRadius: 999,
+                backgroundColor: recording ? palette.record : palette.muted,
               }}
-            >
-              <Icon size={14} color={active ? palette.accent : palette.muted} />
-              <Text
-                style={{
-                  color: active ? palette.ink : palette.muted,
-                  fontSize: 13,
-                  fontWeight: active ? '700' : '500',
-                }}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* 0 dB Silence Watchdog Banner */}
-      {watchdogTriggered && (
-        <View
-          style={{
-            backgroundColor: palette.warnSoft,
-            borderWidth: 1,
-            borderColor: palette.warn,
-            borderRadius: 14,
-            padding: 12,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <AlertTriangle size={18} color={palette.warn} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: palette.warn, fontSize: 13, fontWeight: '700' }}>
-              Mic Silence Watchdog Alert (0 dB)
-            </Text>
-            <Text style={{ color: palette.ink, fontSize: 12 }}>
-              No audio signal detected — check Bluetooth headset, emulator mic, or mute switch.
+            />
+            <Text style={{ color: '#E2E5EC', fontSize: 12, fontWeight: '600' }}>
+              {formatDuration(elapsed)}
             </Text>
           </View>
         </View>
-      )}
 
-      {/* Main Recorder Card */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 18,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 18,
-          gap: 16,
-          alignItems: 'center',
-        }}
-      >
-        <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '600' }}>
-            {preferredLang}
-          </Text>
+        {/* Exact 1.3 Top Metadata + Test 0dB Alert Pill */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: palette.muted, fontSize: 12 }}>
-            Mic: {recording ? `${dbLevel} dB` : 'Standby'}
+            30s chunk #{Math.floor(elapsed / 30) + 1} · BG Safe
           </Text>
+          <Pressable
+            onPress={() => setSilenceAlert((s) => !s)}
+            style={{
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+              borderRadius: 7,
+              backgroundColor: showWatchdog ? palette.warnSoft : 'transparent',
+              borderWidth: 1,
+              borderColor: showWatchdog ? 'transparent' : palette.border,
+            }}
+          >
+            <Text style={{ color: showWatchdog ? palette.warn : palette.muted, fontSize: 11, fontWeight: '600' }}>
+              {showWatchdog ? 'Clear alert' : 'Test 0dB alert'}
+            </Text>
+          </Pressable>
         </View>
 
+        {/* 0 dB Silence Watchdog Banner */}
+        {showWatchdog && (
+          <View
+            style={{
+              padding: 11,
+              borderRadius: 12,
+              backgroundColor: palette.warnSoft,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <AlertTriangle size={15} color={palette.warn} />
+            <Text style={{ color: palette.warn, fontSize: 12, fontWeight: '600', flex: 1 }}>
+              Mic silent for 30s — check Bluetooth/mute
+            </Text>
+          </View>
+        )}
+
+        {/* Exact 1.3 Large Light-Weight Timer */}
         <Text
           style={{
-            color: recording ? palette.record : palette.ink,
-            fontSize: 40,
-            fontWeight: '700',
+            textAlign: 'center',
+            color: palette.ink,
+            fontSize: 42,
+            fontWeight: '300',
+            letterSpacing: -1,
             fontVariant: ['tabular-nums'],
+            marginTop: 4,
           }}
         >
           {formatDuration(elapsed)}
         </Text>
 
-        {/* Animated Live Waveform */}
+        {/* Exact 1.3 Thin Accent Waveform */}
         <View
           style={{
             height: 48,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 5,
-            width: '100%',
+            gap: 6,
           }}
         >
           {barsRef.current.map((val, i) => (
             <Animated.View
               key={i}
               style={{
-                width: 5,
+                width: 4,
                 borderRadius: 999,
-                backgroundColor: recording ? palette.record : palette.accent,
+                backgroundColor: palette.accent,
+                opacity: paused || showWatchdog ? 0.22 : 0.9,
                 height: val.interpolate({ inputRange: [0, 1], outputRange: [6, 44] }),
               }}
             />
           ))}
         </View>
 
-        <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center' }}>{statusMsg}</Text>
-
-        {/* Primary Controls */}
-        <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-          {!recording ? (
-            <Pressable
-              onPress={startCapture}
-              style={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                paddingVertical: 14,
-                borderRadius: 14,
-                backgroundColor: palette.accent,
-              }}
-            >
-              <Mic size={18} color={palette.accentFg} />
-              <Text style={{ color: palette.accentFg, fontSize: 15, fontWeight: '700' }}>
-                {locale.strings.startRec}
-              </Text>
-            </Pressable>
-          ) : (
-            <>
-              <Pressable
-                onPress={togglePause}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 14,
-                  borderRadius: 14,
-                  backgroundColor: palette.subtle,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {paused ? <Play size={18} color={palette.ink} /> : <Pause size={18} color={palette.ink} />}
-              </Pressable>
-
-              <Pressable
-                onPress={stopAndSave}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  paddingVertical: 14,
-                  borderRadius: 14,
-                  backgroundColor: palette.record,
-                }}
-              >
-                <Square size={16} color="#FFFFFF" />
-                <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
-                  {locale.strings.stopRec}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={discardRecording}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 14,
-                  borderRadius: 14,
-                  backgroundColor: palette.subtle,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Trash2 size={18} color={palette.muted} />
-              </Pressable>
-            </>
-          )}
-        </View>
-
-        <Pressable
-          onPress={() => setSimulatedSilent((s) => !s)}
+        {/* Exact 1.3 Granola-Style Live Scratchpad */}
+        <View
           style={{
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            borderRadius: 8,
-            backgroundColor: palette.subtle,
-          }}
-        >
-          <Text style={{ color: palette.muted, fontSize: 11, fontWeight: '600' }}>
-            {simulatedSilent ? 'Reset Watchdog Simulation' : 'Test 0 dB Watchdog Alert'}
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Granola-style Live Scratchpad + Tap-to-Mark */}
-      <View
-        style={{
-          backgroundColor: palette.surface,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: palette.border,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '700' }}>
-          Jot + Enhance Live Scratchpad
-        </Text>
-        <TextInput
-          value={scratchpad}
-          onChangeText={setScratchpad}
-          multiline
-          numberOfLines={3}
-          placeholder="Type 2–3 quick bullets while recording — AI blends them with your transcript..."
-          placeholderTextColor={palette.muted}
-          style={{
+            padding: 12,
+            borderRadius: 14,
             backgroundColor: palette.bg,
-            borderRadius: 12,
             borderWidth: 1,
             borderColor: palette.border,
-            padding: 12,
-            color: palette.ink,
-            fontSize: 13,
-            minHeight: 74,
-            textAlignVertical: 'top',
+            gap: 6,
           }}
-        />
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <PenLine size={13} color={palette.ink} />
+              <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>
+                Live scratchpad
+              </Text>
+            </View>
+            <Text style={{ color: palette.muted, fontSize: 11 }}>Blends into summary</Text>
+          </View>
+          <TextInput
+            value={scratchpad}
+            onChangeText={setScratchpad}
+            multiline
+            placeholder="• Push for <30% COGS cap&#10;• Confirm Watch background mode"
+            placeholderTextColor={palette.muted}
+            style={{
+              color: palette.ink,
+              fontSize: 13,
+              lineHeight: 19,
+              minHeight: 54,
+              textAlignVertical: 'top',
+            }}
+          />
+        </View>
+
+        {/* Exact 1.3 3-Column Tap-to-Mark Buttons: Key | Task | Ask */}
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {(['Key', 'Action', 'Decision'] as const).map((tag) => (
+          {(
+            [
+              ['Key', Flag],
+              ['Task', Check],
+              ['Ask', HelpCircle],
+            ] as const
+          ).map(([label, Icon]) => (
             <Pressable
-              key={tag}
-              onPress={() => addMark(tag)}
+              key={label}
+              onPress={() => addMark(label)}
               style={{
                 flex: 1,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 5,
-                paddingVertical: 9,
-                borderRadius: 10,
-                backgroundColor: palette.accentSoft,
+                gap: 6,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: palette.bg,
+                borderWidth: 1,
+                borderColor: palette.border,
               }}
             >
-              <Flag size={13} color={palette.accent} />
-              <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700' }}>
-                Mark {tag}
-              </Text>
+              <Icon size={13} color={palette.ink} />
+              <Text style={{ color: palette.ink, fontSize: 12, fontWeight: '600' }}>{label}</Text>
             </Pressable>
           ))}
         </View>
 
+        {/* Live Marks List */}
         {marks.length > 0 && (
-          <View style={{ gap: 6, paddingTop: 4 }}>
-            {marks.map((m, idx) => (
-              <Text key={idx} style={{ color: palette.muted, fontSize: 12 }}>
-                • {m}
-              </Text>
+          <View style={{ gap: 6 }}>
+            {marks.slice(0, 4).map((m, idx) => (
+              <View
+                key={idx}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  paddingHorizontal: 11,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: palette.bg,
+                  borderWidth: 1,
+                  borderColor: palette.border,
+                }}
+              >
+                <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '600' }}>
+                  {m.time}
+                </Text>
+                <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 12, flex: 1 }}>
+                  {m.note}
+                </Text>
+              </View>
             ))}
           </View>
         )}
+      </View>
+
+      {/* Exact 1.3 Bottom Buttons: Pause | Finish (vn-cta) */}
+      <View style={{ flexDirection: 'row', gap: 10, paddingTop: 8 }}>
+        <Pressable
+          onPress={togglePause}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 13,
+            borderRadius: 13,
+            backgroundColor: palette.subtle,
+            borderWidth: 1,
+            borderColor: palette.border,
+          }}
+        >
+          {!recording || paused ? (
+            <Play size={15} color={palette.ink} />
+          ) : (
+            <Pause size={15} color={palette.ink} />
+          )}
+          <Text style={{ color: palette.ink, fontSize: 14, fontWeight: '600' }}>
+            {!recording ? 'Start' : paused ? 'Resume' : 'Pause'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={finishAndSave}
+          onLongPress={() => {
+            if (!recording) return;
+            Alert.alert('Discard Recording?', 'Audio and marks will be discarded.', [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Discard',
+                style: 'destructive',
+                onPress: async () => {
+                  await recordingRef.current?.stopAndUnloadAsync().catch(() => {});
+                  recordingRef.current = null;
+                  setRecording(false);
+                  setPaused(false);
+                  setElapsed(0);
+                  setMarks([]);
+                },
+              },
+            ]);
+          }}
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 13,
+            borderRadius: 13,
+            backgroundColor: palette.cta,
+          }}
+        >
+          <Square size={14} color={palette.ctaFg} />
+          <Text style={{ color: palette.ctaFg, fontSize: 14, fontWeight: '600' }}>
+            {recording ? 'Finish' : 'Start & Record'}
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );

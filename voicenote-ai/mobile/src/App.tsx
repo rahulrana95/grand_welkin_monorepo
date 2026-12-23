@@ -1,9 +1,9 @@
 /**
- * VoiceNote AI — Complete Multi-Screen Mobile App
- * Exact Mantine + Tamagui Design Mocks (Light & Subtle Dark), 12 Locales + RTL,
- * Validated Auth + 3-Step Onboarding, Real .m4a Capture + Live dB Waveform + Watchdog,
- * Import Hub (SSRF-Safe), Note Detail (Audio + Summary/Transcript/Rewrite/Export/Share),
- * Cross-Library Ask My Notes, Dodo Payments PPP, MCP Server, and GDPR Controls.
+ * VoiceNote AI — Pixel-Faithful Multi-Screen Mobile App
+ * Matches every screen of our approved Mantine + Tamagui design mocks:
+ * 1.1 Bot-Free Onboarding -> Auth -> 1.2 Home + Quick Dictate -> 1.3 Live Capture + Watchdog ->
+ * 2.1 Blended Summary / 2.2 Transcript / 2.3 Bottom Sheets -> 3.1 Ask My Notes ->
+ * 4.2 Unified Import -> 6.1 PPP Paywall / 6.2 Privacy & Native.
  */
 
 import React, { useEffect } from 'react';
@@ -19,7 +19,6 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { TamaguiProvider } from 'tamagui';
-import { Mic, Moon, ShieldCheck, Sun } from 'lucide-react-native';
 import tamaguiConfig from '../tamagui.config';
 import { VN_PALETTES, getLocaleMeta } from './theme/tokens';
 import { type MainTab, useAppStore } from './store/useAppStore';
@@ -41,13 +40,11 @@ function AppShell() {
     session,
     onboardingDone,
     theme,
-    setTheme,
     locale,
     activeTab,
     setActiveTab,
     selectedNoteId,
     notes,
-    apiOnline,
     setApiOnline,
     isRecording,
     toast,
@@ -68,7 +65,7 @@ function AppShell() {
     if (isRecording && nextTab !== 'record') {
       Alert.alert(
         'Recording in Progress',
-        'Stop & Save or Discard your active recording before switching tabs.',
+        'Finish or discard your active recording before switching tabs.',
         [{ text: 'Stay on Recorder', style: 'cancel' }]
       );
       return;
@@ -81,7 +78,7 @@ function AppShell() {
       <SafeAreaView
         style={{
           flex: 1,
-          backgroundColor: palette.bg,
+          backgroundColor: palette.surface,
           paddingTop: androidTopPad,
           alignItems: 'center',
           justifyContent: 'center',
@@ -99,18 +96,18 @@ function AppShell() {
 
   return (
     <TamaguiProvider config={tamaguiConfig} defaultTheme={theme}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg, paddingTop: androidTopPad }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.surface, paddingTop: androidTopPad }}>
         <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
 
-        {/* Toast Banner */}
+        {/* Subtle Floating Toast */}
         {toast && (
           <Pressable
             onPress={clearToast}
             style={{
-              marginHorizontal: 14,
-              marginTop: 8,
+              marginHorizontal: 16,
+              marginTop: 6,
               paddingHorizontal: 12,
-              paddingVertical: 9,
+              paddingVertical: 8,
               borderRadius: 10,
               backgroundColor:
                 toast.kind === 'err'
@@ -118,13 +115,6 @@ function AppShell() {
                   : toast.kind === 'warn'
                     ? palette.warnSoft
                     : palette.okSoft,
-              borderWidth: 1,
-              borderColor:
-                toast.kind === 'err'
-                  ? palette.record
-                  : toast.kind === 'warn'
-                    ? palette.warn
-                    : palette.ok,
             }}
           >
             <Text
@@ -136,7 +126,7 @@ function AppShell() {
                       ? palette.warn
                       : palette.ok,
                 fontSize: 12,
-                fontWeight: '700',
+                fontWeight: '600',
               }}
             >
               {toast.message}
@@ -150,71 +140,6 @@ function AppShell() {
           <AuthScreen palette={palette} />
         ) : (
           <View style={{ flex: 1 }}>
-            {/* Top App Header */}
-            <View
-              style={{
-                flexDirection: localeMeta.rtl ? 'row-reverse' : 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: 16,
-                paddingVertical: 11,
-                backgroundColor: palette.surface,
-                borderBottomWidth: 1,
-                borderBottomColor: palette.border,
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: localeMeta.rtl ? 'row-reverse' : 'row',
-                  alignItems: 'center',
-                  gap: 9,
-                }}
-              >
-                <View
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    backgroundColor: palette.cta,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Mic size={15} color={palette.ctaFg} />
-                </View>
-                <View>
-                  <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '700' }}>
-                    VoiceNote AI
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <ShieldCheck size={11} color={palette.ok} />
-                    <Text style={{ color: palette.muted, fontSize: 10 }}>
-                      {localeMeta.strings.tagline} · {apiOnline ? 'API Live' : 'Offline-Safe'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <Pressable
-                accessibilityLabel="Switch Light or Dark Mode"
-                onPress={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                style={{
-                  padding: 8,
-                  borderRadius: 10,
-                  backgroundColor: palette.subtle,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                }}
-              >
-                {theme === 'dark' ? (
-                  <Sun size={15} color={palette.ink} />
-                ) : (
-                  <Moon size={15} color={palette.ink} />
-                )}
-              </Pressable>
-            </View>
-
-            {/* Active Screen */}
             <View style={{ flex: 1 }}>
               {selectedNote ? (
                 <NoteDetailScreen note={selectedNote} palette={palette} />
@@ -231,13 +156,14 @@ function AppShell() {
               )}
             </View>
 
-            {/* Persistent Bottom Navigation */}
-            <BottomNav
-              activeTab={activeTab}
-              onSelect={handleTabSelect}
-              palette={palette}
-              locale={localeMeta}
-            />
+            {!selectedNote && (
+              <BottomNav
+                activeTab={activeTab}
+                onSelect={handleTabSelect}
+                palette={palette}
+                locale={localeMeta}
+              />
+            )}
           </View>
         )}
       </SafeAreaView>

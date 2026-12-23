@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { BookOpen, Crown, Download, Mic, Sparkles } from 'lucide-react-native';
+import { Mic, Sparkles, Upload } from 'lucide-react-native';
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import type { MainTab } from '../store/useAppStore';
 
@@ -11,92 +11,83 @@ interface Props {
   locale: LocaleMeta;
 }
 
+/**
+ * Exact 1.2 Bottom Navigation Bar from approved design mocks:
+ * Import (left) · Floating Coral-Red Circular Mic FAB (center) · Ask all (right)
+ */
 export function BottomNav({ activeTab, onSelect, palette, locale }: Props) {
-  const items: Array<{ key: MainTab; label: string; Icon: typeof Mic; primary?: boolean }> = [
-    { key: 'library', label: locale.strings.library, Icon: BookOpen },
-    { key: 'import', label: locale.strings.importTab, Icon: Download },
-    { key: 'record', label: locale.strings.record, Icon: Mic, primary: true },
-    { key: 'ask', label: locale.strings.ask, Icon: Sparkles },
-    { key: 'settings', label: locale.strings.pro, Icon: Crown },
-  ];
-
   return (
     <View
       style={{
         flexDirection: locale.rtl ? 'row-reverse' : 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
-        paddingTop: 8,
-        paddingBottom: 10,
-        paddingHorizontal: 6,
+        paddingTop: 10,
+        paddingBottom: 12,
+        paddingHorizontal: 18,
         backgroundColor: palette.surface,
         borderTopWidth: 1,
         borderTopColor: palette.border,
       }}
     >
-      {items.map(({ key, label, Icon, primary }) => {
-        const active = activeTab === key;
-        if (primary) {
-          return (
-            <Pressable
-              key={key}
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              onPress={() => onSelect(key)}
-              style={{
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 14,
-                paddingVertical: 8,
-                borderRadius: 999,
-                backgroundColor: active ? palette.record : palette.accent,
-                flexDirection: 'row',
-                gap: 6,
-              }}
-            >
-              <Icon size={16} color={active ? '#FFFFFF' : palette.accentFg} />
-              <Text
-                style={{
-                  color: active ? '#FFFFFF' : palette.accentFg,
-                  fontSize: 12,
-                  fontWeight: '700',
-                }}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        }
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={locale.strings.importTab}
+        onPress={() => onSelect(activeTab === 'import' ? 'library' : 'import')}
+        style={{ alignItems: 'center', gap: 4, minWidth: 64 }}
+      >
+        <Upload size={19} color={activeTab === 'import' ? palette.accent : palette.muted} />
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: activeTab === 'import' ? '600' : '400',
+            color: activeTab === 'import' ? palette.accent : palette.muted,
+          }}
+        >
+          {locale.strings.importTab}
+        </Text>
+      </Pressable>
 
-        return (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            accessibilityLabel={label}
-            onPress={() => onSelect(key)}
-            style={{
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: 8,
-              paddingVertical: 4,
-              minWidth: 56,
-            }}
-          >
-            <Icon size={19} color={active ? palette.accent : palette.muted} />
-            <Text
-              numberOfLines={1}
-              style={{
-                marginTop: 3,
-                fontSize: 11,
-                fontWeight: active ? '700' : '500',
-                color: active ? palette.accent : palette.muted,
-              }}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        );
-      })}
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel={locale.strings.record}
+        onPress={() => onSelect('record')}
+        style={{
+          width: 56,
+          height: 56,
+          marginTop: -28,
+          borderRadius: 999,
+          backgroundColor: palette.record,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: 4,
+          borderColor: palette.surface,
+          shadowColor: palette.record,
+          shadowOpacity: 0.35,
+          shadowRadius: 10,
+          elevation: 6,
+        }}
+      >
+        <Mic size={22} color="#FFFFFF" />
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="tab"
+        accessibilityLabel="Ask all"
+        onPress={() => onSelect(activeTab === 'ask' ? 'library' : 'ask')}
+        style={{ alignItems: 'center', gap: 4, minWidth: 64 }}
+      >
+        <Sparkles size={19} color={activeTab === 'ask' ? palette.accent : palette.muted} />
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: activeTab === 'ask' ? '600' : '400',
+            color: activeTab === 'ask' ? palette.accent : palette.muted,
+          }}
+        >
+          Ask all
+        </Text>
+      </Pressable>
     </View>
   );
 }
