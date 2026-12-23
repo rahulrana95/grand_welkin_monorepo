@@ -16,6 +16,12 @@ import { McpService } from './mcp/server.mjs';
 import { WormAuditChain, evaluateReleaseGates, BreakGlassService } from './admin/eval_gates.mjs';
 import { verifyFirebaseIdToken } from './auth/firebase_verify.mjs';
 import { summarizeWithGemini, transcribeWithDeepgram } from './ai/gemini.mjs';
+import {
+  loadNotesFromFirestore,
+  persistEntitlementToFirestore,
+  persistNoteToFirestore,
+} from './db/firestore_sync.mjs';
+import { fetchPublicImportContent } from './ingest/fetcher.mjs';
 
 const DEFAULT_ORIGINS = [
   'http://localhost:3100',
@@ -325,11 +331,18 @@ export function createAppServer({
         return sendJson(res, 200, auth.issueRealtimeTicket(claims.sub), corsHeaders);
       }
 
-      // ConnectRPC: SyncService/PullDelta
+      // ConnectRPC: SyncService/PullDelta (hydrates from Firestore on Cloud Run cold start)
       if (req.method === 'POST' && url.pathname === '/voicenote.v1.SyncService/PullDelta') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
-        const delta = store.forTenant(claims.sub).pullDelta(Number(body.cursor_seq || 0), Number(body.limit || 100));
+        const tenant = store.forTenant(claims.sub);
+        if (tenant.listNotes().length === 0) {
+          const cloudNotes = await loadNotesFromFirestore(claims.sub);
+          for (const cn of cloudNotes) {
+            if (cn && cn.id) tenant.upsertNote({ ...cn, user_id: claims.sub });
+          }
+        }
+        const delta = tenant.pullDelta(Number(body.cursor_seq || 0), Number(body.limit || 100));
         return sendJson(res, 200, delta, corsHeaders);
       }
 
@@ -341,10 +354,22 @@ export function createAppServer({
           const resp = uploads.initUpload(claims.sub, body);
           return sendJson(res, 200, resp, corsHeaders);
         }
-        // Lightweight fallback for quick quota-only reservation tests
+        // Single-part mobile/web upload session with direct staging PUT URL
         const uploadId = crypto.randomUUID();
         const noteId = crypto.randomUUID();
-        const reservation = quota.reserve(claims.sub, uploadId, Number(body.estimated_duration_seconds || 60));
+        const durationSec = Math.max(1, Number(body.estimated_duration_seconds || body.duration_seconds || 60));
+        const reservation = quota.reserve(claims.sub, uploadId, durationSec);
+        uploads.sessions.set(uploadId, {
+          uploadId,
+          noteId,
+          userId: claims.sub,
+          durationSec,
+          isSimpleUpload: true,
+          bytes: null,
+          mimeType: body.content_type || 'audio/mp4',
+          language: body.language || 'auto',
+          reservationId: reservation.id,
+        });
         return sendJson(
           res,
           200,
@@ -353,6 +378,7 @@ export function createAppServer({
             note_id: noteId,
             quota_reservation_id: reservation.id,
             staging_key: `staging/${claims.sub}/${uploadId}`,
+            upload_url: `/v1/uploads/staging/${uploadId}/parts/1`,
             expires_at_ms: reservation.expiresAt,
           },
           corsHeaders
@@ -368,50 +394,136 @@ export function createAppServer({
           return sendJson(res, 404, { error: 'UPLOAD_SESSION_NOT_FOUND' }, corsHeaders);
         }
         const buf = await readBinaryBody(req, MAX_STAGING_PART_BYTES);
+        if (session.isSimpleUpload) {
+          session.bytes = buf;
+          const sha256 = crypto.createHash('sha256').update(buf).digest('base64');
+          return sendJson(res, 200, { part_number: 1, etag: sha256, bytes: buf.byteLength }, corsHeaders);
+        }
         const result = uploads.putStagingPart(partMatch[1], Number(partMatch[2]), buf);
         return sendJson(res, 200, result, corsHeaders);
       }
 
-      // ConnectRPC: UploadService/CompleteUpload (promotes staging -> immutable verified/, runs Deepgram if configured)
+      // ConnectRPC: UploadService/CompleteUpload (promotes staging -> immutable verified/, runs Deepgram + Gemini)
       if (req.method === 'POST' && url.pathname === '/voicenote.v1.UploadService/CompleteUpload') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
-        const resp = uploads.completeUpload(claims.sub, body);
-        const verifiedObj = uploads.verifiedObjects.get(resp.verified_r2_key);
-        if (verifiedObj && process.env.DEEPGRAM_API_KEY) {
+        const simpleSession = uploads.sessions.get(body.upload_id);
+        let resp;
+        let audioBytes = null;
+
+        if (simpleSession && simpleSession.isSimpleUpload && simpleSession.userId === claims.sub) {
+          audioBytes = simpleSession.bytes;
+          uploads.sessions.delete(body.upload_id);
+          const note = store.forTenant(claims.sub).upsertNote({
+            id: simpleSession.noteId,
+            user_id: claims.sub,
+            title: body.title || 'Voice Recording',
+            source_type: 'record',
+            language: simpleSession.language || 'auto',
+            duration_seconds: simpleSession.durationSec,
+            status: 'ready',
+            template_id: 'meeting',
+          });
+          resp = { note, verified_r2_key: `verified/${claims.sub}/${simpleSession.noteId}` };
+        } else {
+          resp = uploads.completeUpload(claims.sub, body);
+          audioBytes = uploads.verifiedObjects.get(resp.verified_r2_key)?.bytes || null;
+        }
+
+        let transcriptSegments = [];
+        let aiSummary = null;
+
+        if (audioBytes && audioBytes.byteLength > 0 && process.env.DEEPGRAM_API_KEY) {
           try {
-            const segments = await transcribeWithDeepgram(verifiedObj.bytes, {
-              mimeType: body.mime_type || 'audio/webm',
+            const segments = await transcribeWithDeepgram(audioBytes, {
+              mimeType: body.mime_type || simpleSession?.mimeType || 'audio/mp4',
             });
             if (segments && segments.length > 0) {
-              store.forTenant(claims.sub).upsertNote({
-                ...resp.note,
-                transcript_segments: segments,
-              });
+              transcriptSegments = segments;
             }
           } catch (e) {
             logger.warn('deepgram_stt_fallback', { error: e.message });
           }
         }
-        return sendJson(res, 200, resp, corsHeaders);
+
+        const transcriptText = [
+          ...transcriptSegments.map((s) => `${s.speaker_label}: ${s.text}`),
+          body.scratchpad ? `User live scratchpad notes: ${body.scratchpad}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        if (transcriptText && process.env.GEMINI_API_KEY) {
+          try {
+            aiSummary = await summarizeWithGemini(transcriptText, {
+              template: body.template || 'meeting',
+            });
+          } catch (e) {
+            logger.warn('gemini_summarize_fallback', { error: e.message });
+          }
+        }
+
+        const enrichedNote = store.forTenant(claims.sub).upsertNote({
+          ...resp.note,
+          transcript_segments: transcriptSegments,
+          ai_summary: aiSummary,
+        });
+        await persistNoteToFirestore(claims.sub, enrichedNote);
+
+        return sendJson(
+          res,
+          200,
+          { ...resp, note: enrichedNote, transcript_segments: transcriptSegments, ai_summary: aiSummary },
+          corsHeaders
+        );
       }
 
-      // SSRF-Hardened URL / YouTube / Web Article / PDF Importer
+      // SSRF-Hardened URL / YouTube / Web Article / PDF Importer (with real content fetch + Gemini summary)
       if (req.method === 'POST' && url.pathname === '/v1/import/url') {
         const claims = auth.verifyAccessToken(extractToken(req));
         const body = await readJson(req);
-        const validated = validateImportUrl(body.url || '', { mode: body.mode || 'web_article' });
+        const mode = body.source_type === 'youtube' || body.mode === 'youtube' ? 'youtube' : 'web_article';
+        const validated = validateImportUrl(body.url || '', { mode });
+        const fetched = await fetchPublicImportContent(validated.normalizedUrl, validated.mode);
+        let aiSummary = null;
+        if (fetched.text && process.env.GEMINI_API_KEY) {
+          try {
+            aiSummary = await summarizeWithGemini(fetched.text, {
+              template: validated.mode === 'youtube' ? 'lecture' : 'article',
+            });
+          } catch (e) {
+            logger.warn('import_gemini_fallback', { error: e.message });
+          }
+        }
+        const transcriptSegments = fetched.text
+          ? [{ speaker_label: fetched.author || 'Source', start_ms: 0, end_ms: 15000, text: fetched.text.slice(0, 1200) }]
+          : [];
         const note = store.forTenant(claims.sub).upsertNote({
           id: crypto.randomUUID(),
           user_id: claims.sub,
-          title: body.title || `Imported: ${validated.hostname}`,
+          title: body.title || fetched.title || `Imported: ${validated.hostname}`,
           source_type: validated.mode === 'youtube' ? 'youtube_link' : 'web_article',
           language: 'en',
           duration_seconds: validated.mode === 'youtube' ? 2895 : 720,
           status: 'ready',
           template_id: validated.mode === 'youtube' ? 'lecture' : 'article',
+          transcript_segments: transcriptSegments,
+          ai_summary: aiSummary,
         });
-        return sendJson(res, 200, { note, validated_url: validated.normalizedUrl }, corsHeaders);
+        await persistNoteToFirestore(claims.sub, note);
+        return sendJson(
+          res,
+          200,
+          {
+            note,
+            note_id: note.id,
+            title: note.title,
+            validated_url: validated.normalizedUrl,
+            transcript_segments: transcriptSegments,
+            ai_summary: aiSummary,
+          },
+          corsHeaders
+        );
       }
 
       // ConnectRPC: AiService/AskNotes (Grounded citation vs strict "Not found")

@@ -141,21 +141,41 @@ export async function uploadAudioBytesRemote(
   }
 }
 
+export interface CloudTranscriptSegment {
+  speaker_label: string;
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface CloudAiSummary {
+  summary?: string;
+  decisions?: Array<{ text: string; evidence_quote?: string }>;
+  action_items?: Array<{ title: string; owner?: string | null; due_date?: string | null }>;
+}
+
 export async function completeUploadRemote(
   token: string | null,
-  payload: { upload_id: string; title: string; scratchpad?: string; marks?: string[] }
+  payload: { upload_id: string; title: string; mime_type?: string; scratchpad?: string; marks?: string[] }
 ) {
-  return requestJson<{ note: Record<string, unknown> }>(
-    '/voicenote.v1.UploadService/CompleteUpload',
-    { method: 'POST', token, body: payload }
-  );
+  return requestJson<{
+    note: Record<string, unknown>;
+    transcript_segments?: CloudTranscriptSegment[];
+    ai_summary?: CloudAiSummary | null;
+  }>('/voicenote.v1.UploadService/CompleteUpload', { method: 'POST', token, body: payload });
 }
 
 export async function importUrlRemote(
   token: string | null,
   payload: { url: string; source_type: ImportKind }
 ) {
-  return requestJson<{ note_id?: string; title?: string; status?: string }>('/v1/import/url', {
+  return requestJson<{
+    note_id?: string;
+    title?: string;
+    status?: string;
+    transcript_segments?: CloudTranscriptSegment[];
+    ai_summary?: CloudAiSummary | null;
+  }>('/v1/import/url', {
     method: 'POST',
     token,
     body: payload,
