@@ -9,7 +9,10 @@
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   Pressable,
+  StatusBar as RNStatusBar,
   SafeAreaView,
   Text,
   View,
@@ -19,8 +22,9 @@ import { TamaguiProvider } from 'tamagui';
 import { Mic, Moon, ShieldCheck, Sun } from 'lucide-react-native';
 import tamaguiConfig from '../tamagui.config';
 import { VN_PALETTES, getLocaleMeta } from './theme/tokens';
-import { useAppStore } from './store/useAppStore';
+import { type MainTab, useAppStore } from './store/useAppStore';
 import { checkApiHealth } from './services/api';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthScreen } from './screens/AuthScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { LibraryScreen } from './screens/LibraryScreen';
@@ -45,6 +49,7 @@ function AppShell() {
     notes,
     apiOnline,
     setApiOnline,
+    isRecording,
     toast,
     clearToast,
     hydrate,
@@ -57,6 +62,19 @@ function AppShell() {
 
   const palette = VN_PALETTES[theme];
   const localeMeta = getLocaleMeta(locale);
+  const androidTopPad = Platform.OS === 'android' ? RNStatusBar.currentHeight || 28 : 0;
+
+  function handleTabSelect(nextTab: MainTab) {
+    if (isRecording && nextTab !== 'record') {
+      Alert.alert(
+        'Recording in Progress',
+        'Stop & Save or Discard your active recording before switching tabs.',
+        [{ text: 'Stay on Recorder', style: 'cancel' }]
+      );
+      return;
+    }
+    setActiveTab(nextTab);
+  }
 
   if (!hydrated) {
     return (
@@ -64,6 +82,7 @@ function AppShell() {
         style={{
           flex: 1,
           backgroundColor: palette.bg,
+          paddingTop: androidTopPad,
           alignItems: 'center',
           justifyContent: 'center',
           gap: 12,
@@ -80,7 +99,7 @@ function AppShell() {
 
   return (
     <TamaguiProvider config={tamaguiConfig} defaultTheme={theme}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg, paddingTop: androidTopPad }}>
         <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
 
         {/* Toast Banner */}
@@ -215,7 +234,7 @@ function AppShell() {
             {/* Persistent Bottom Navigation */}
             <BottomNav
               activeTab={activeTab}
-              onSelect={setActiveTab}
+              onSelect={handleTabSelect}
               palette={palette}
               locale={localeMeta}
             />
@@ -227,5 +246,9 @@ function AppShell() {
 }
 
 export default function MobileApp() {
-  return <AppShell />;
+  return (
+    <ErrorBoundary>
+      <AppShell />
+    </ErrorBoundary>
+  );
 }

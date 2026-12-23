@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Check,
   CheckSquare,
+  Circle,
   Download,
   Edit3,
   Link as LinkIcon,
@@ -19,7 +20,6 @@ import {
   Share2,
   Sparkles,
   Square,
-  Square as EmptyBox,
 } from 'lucide-react-native';
 import type { Palette } from '../theme/tokens';
 import { type NoteItem, useAppStore } from '../store/useAppStore';
@@ -437,7 +437,7 @@ export function NoteDetailScreen({ note, palette }: Props) {
                 {a.done ? (
                   <CheckSquare size={17} color={palette.ok} />
                 ) : (
-                  <EmptyBox size={17} color={palette.muted} />
+                  <Circle size={17} color={palette.muted} />
                 )}
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text

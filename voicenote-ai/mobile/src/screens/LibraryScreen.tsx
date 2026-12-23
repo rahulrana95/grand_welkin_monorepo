@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Audio } from 'expo-av';
 import {
@@ -38,6 +38,12 @@ export function LibraryScreen({ palette, locale }: Props) {
   const [category, setCategory] = useState<'all' | NoteCategory>('all');
   const [playingId, setPlayingId] = useState<string | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
+
+  useEffect(() => {
+    return () => {
+      soundRef.current?.unloadAsync().catch(() => {});
+    };
+  }, []);
 
   const totalMinutes = useMemo(() => {
     const secs = notes.reduce((sum, n) => sum + (n.duration_seconds || 0), 0);

@@ -4,7 +4,8 @@ import type { LocaleCode, ThemeMode } from '../theme/tokens';
 
 const SESSION_KEY = 'vn_mobile_session_v2';
 const PREFS_KEY = 'vn_mobile_prefs_v2';
-const NOTES_KEY = 'vn_mobile_notes_v2';
+const NOTE_IDS_KEY = 'vn_mobile_note_ids_v2';
+const noteStorageKey = (id: string) => `vn_n_${id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)}`;
 
 export type MainTab = 'library' | 'import' | 'record' | 'ask' | 'settings';
 export type NoteCategory = 'meeting' | 'dictation' | 'import' | 'whatsapp';
@@ -164,6 +165,7 @@ interface AppState {
   notes: NoteItem[];
   mcpToken: string | null;
   apiOnline: boolean | null;
+  isRecording: boolean;
   toast: { message: string; kind: 'ok' | 'warn' | 'err' } | null;
 
   hydrate: () => Promise<void>;
@@ -182,6 +184,7 @@ interface AppState {
   toggleActionItem: (noteId: string, idx: number) => Promise<void>;
   setMcpToken: (token: string | null) => void;
   setApiOnline: (online: boolean) => void;
+  setIsRecording: (recording: boolean) => void;
   showToast: (message: string, kind?: 'ok' | 'warn' | 'err') => void;
   clearToast: () => void;
   signOut: () => Promise<void>;
@@ -200,9 +203,23 @@ async function persistPrefs(state: {
 }
 
 async function persistNotes(notes: NoteItem[]) {
-  // Keep payload compact for SecureStore size limits (store up to 25 most recent notes)
-  const trimmed = notes.slice(0, 25);
-  await SecureStore.setItemAsync(NOTES_KEY, JSON.stringify(trimmed)).catch(() => {});
+  // Store each note in its own SecureStore key (< 2,048 bytes each) to respect Android/iOS Keystore limits
+  const trimmed = notes.slice(0, 20);
+  const ids = trimmed.map((n) => n.id);
+  await SecureStore.setItemAsync(NOTE_IDS_KEY, JSON.stringify(ids)).catch(() => {});
+  await Promise.all(
+    trimmed.map((n) => {
+      const compact: NoteItem = {
+        ...n,
+        scratchpad: (n.scratchpad || '').slice(0, 240),
+        marks: (n.marks || []).slice(0, 6),
+        summaryBullets: (n.summaryBullets || []).slice(0, 5),
+        actionItems: (n.actionItems || []).slice(0, 5),
+        transcript: (n.transcript || []).slice(0, 6),
+      };
+      return SecureStore.setItemAsync(noteStorageKey(n.id), JSON.stringify(compact)).catch(() => {});
+    })
+  );
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -220,14 +237,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   notes: STARTER_NOTES,
   mcpToken: null,
   apiOnline: null,
+  isRecording: false,
   toast: null,
 
   hydrate: async () => {
     try {
-      const [rawSession, rawPrefs, rawNotes] = await Promise.all([
+      const [rawSession, rawPrefs, rawNoteIds] = await Promise.all([
         SecureStore.getItemAsync(SESSION_KEY),
         SecureStore.getItemAsync(PREFS_KEY),
-        SecureStore.getItemAsync(NOTES_KEY),
+        SecureStore.getItemAsync(NOTE_IDS_KEY),
       ]);
 
       let session: UserSession | null = null;
@@ -247,7 +265,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
 
       const prefs = rawPrefs ? JSON.parse(rawPrefs) : {};
-      const savedNotes = rawNotes ? (JSON.parse(rawNotes) as NoteItem[]) : null;
+      let savedNotes: NoteItem[] = [];
+      if (rawNoteIds) {
+        const ids = JSON.parse(rawNoteIds) as string[];
+        if (Array.isArray(ids)) {
+          const loaded = await Promise.all(
+            ids.map((id) =>
+              SecureStore.getItemAsync(noteStorageKey(id))
+                .then((raw) => (raw ? (JSON.parse(raw) as NoteItem) : null))
+                .catch(() => null)
+            )
+          );
+          savedNotes = loaded.filter((n): n is NoteItem => n !== null);
+        }
+      }
 
       set({
         hydrated: true,
@@ -258,7 +289,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         autoDeleteAudio: prefs.autoDeleteAudio ?? true,
         theme: prefs.theme === 'light' ? 'light' : 'dark',
         locale: prefs.locale || 'hi',
-        notes: Array.isArray(savedNotes) && savedNotes.length > 0 ? savedNotes : STARTER_NOTES,
+        notes: savedNotes.length > 0 ? savedNotes : STARTER_NOTES,
       });
     } catch {
       set({ hydrated: true });
@@ -353,6 +384,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       notes: next,
       selectedNoteId: s.selectedNoteId === id ? null : s.selectedNoteId,
     }));
+    await SecureStore.deleteItemAsync(noteStorageKey(id)).catch(() => {});
     await persistNotes(next);
   },
 
@@ -370,6 +402,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setMcpToken: (mcpToken) => set({ mcpToken }),
   setApiOnline: (apiOnline) => set({ apiOnline }),
+  setIsRecording: (isRecording) => set({ isRecording }),
 
   showToast: (message, kind = 'ok') => {
     set({ toast: { message, kind } });
@@ -384,14 +417,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   signOut: async () => {
     await SecureStore.deleteItemAsync(SESSION_KEY).catch(() => {});
-    set({ session: null, selectedNoteId: null, activeTab: 'library' });
+    set({ session: null, selectedNoteId: null, activeTab: 'library', isRecording: false });
   },
 
   wipeAllData: async () => {
+    const currentIds = get().notes.map((n) => n.id);
     await Promise.all([
       SecureStore.deleteItemAsync(SESSION_KEY).catch(() => {}),
       SecureStore.deleteItemAsync(PREFS_KEY).catch(() => {}),
-      SecureStore.deleteItemAsync(NOTES_KEY).catch(() => {}),
+      SecureStore.deleteItemAsync(NOTE_IDS_KEY).catch(() => {}),
+      ...currentIds.map((id) => SecureStore.deleteItemAsync(noteStorageKey(id)).catch(() => {})),
     ]);
     set({
       session: null,
@@ -401,6 +436,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeTab: 'library',
       mcpToken: null,
       plan: 'free',
+      isRecording: false,
     });
   },
 }));
