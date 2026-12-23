@@ -453,7 +453,7 @@ export function createAppServer({
           .filter(Boolean)
           .join('\n');
 
-        if (transcriptText && process.env.GEMINI_API_KEY) {
+        if (transcriptText && (process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY)) {
           try {
             aiSummary = await summarizeWithGemini(transcriptText, {
               template: body.template || 'meeting',
@@ -486,7 +486,7 @@ export function createAppServer({
         const validated = validateImportUrl(body.url || '', { mode });
         const fetched = await fetchPublicImportContent(validated.normalizedUrl, validated.mode);
         let aiSummary = null;
-        if (fetched.text && process.env.GEMINI_API_KEY) {
+        if (fetched.text && (process.env.ANTHROPIC_API_KEY || process.env.GEMINI_API_KEY)) {
           try {
             aiSummary = await summarizeWithGemini(fetched.text, {
               template: validated.mode === 'youtube' ? 'lecture' : 'article',
