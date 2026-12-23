@@ -22,7 +22,7 @@ import {
 import type { LocaleMeta, Palette } from '../theme/tokens';
 import { type NoteItem, useAppStore } from '../store/useAppStore';
 import { formatDuration, validateDurationSeconds } from '../utils/validation';
-import { completeUploadRemote, initUploadRemote } from '../services/api';
+import { completeUploadRemote, initUploadRemote, uploadAudioBytesRemote } from '../services/api';
 
 interface Props {
   palette: Palette;
@@ -185,6 +185,9 @@ export function RecordScreen({ palette }: Props) {
         language: preferredLang,
       });
       if (init.ok && init.data?.upload_id) {
+        if (uri && init.data.upload_url) {
+          await uploadAudioBytesRemote(init.data.upload_url, uri, session.token);
+        }
         const done = await completeUploadRemote(session.token, {
           upload_id: init.data.upload_id,
           title,

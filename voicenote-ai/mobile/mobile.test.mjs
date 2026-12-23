@@ -120,3 +120,26 @@ test('Flow 3.1, 4.1-4.2, 6.1-6.2: Ask, WhatsApp/YouTube/Web Import with SSRF blo
   assert.match(settings, /Delete account &amp; all data/);
   assert.match(settings, /Alert\.alert\(/);
 });
+
+test('Apple App Store readiness: icon/splash assets, privacyManifests, __DEV__ auth gate, RevenueCat iOS IAP, and legal pages', () => {
+  assert.ok(fs.existsSync(path.join(dir, 'assets/icon.png')));
+  assert.ok(fs.existsSync(path.join(dir, 'assets/adaptive-icon.png')));
+  assert.ok(fs.existsSync(path.join(dir, 'assets/splash.png')));
+  assert.ok(fs.existsSync(path.join(dir, 'src/services/iap.ts')));
+  assert.ok(fs.existsSync(path.join(dir, '../frontend/src/app/privacy/page.tsx')));
+  assert.ok(fs.existsSync(path.join(dir, '../frontend/src/app/terms/page.tsx')));
+
+  const cfg = read('app.config.ts');
+  assert.match(cfg, /privacyManifests/);
+  assert.match(cfg, /ITSAppUsesNonExemptEncryption: false/);
+  assert.match(cfg, /assets\/icon\.png/);
+
+  const auth = read('src/screens/AuthScreen.tsx');
+  assert.match(auth, /__DEV__/);
+
+  const settings = read('src/screens/SettingsProScreen.tsx');
+  assert.match(settings, /purchaseProPackage/);
+  assert.match(settings, /restoreProPurchases/);
+  assert.match(settings, /\/privacy/);
+  assert.match(settings, /\/terms/);
+});

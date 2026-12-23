@@ -121,6 +121,26 @@ export async function initUploadRemote(
   );
 }
 
+export async function uploadAudioBytesRemote(
+  uploadUrl: string,
+  localUri: string,
+  token: string | null
+): Promise<boolean> {
+  try {
+    const fileRes = await fetch(localUri);
+    const blob = await fileRes.blob();
+    const headers: Record<string, string> = { 'content-type': 'audio/mp4' };
+    if (token && token !== 'emulator-verified-session') {
+      headers.authorization = `Bearer ${token}`;
+    }
+    const target = uploadUrl.startsWith('http') ? uploadUrl : `${API_URL}${uploadUrl}`;
+    const putRes = await fetch(target, { method: 'PUT', headers, body: blob });
+    return putRes.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function completeUploadRemote(
   token: string | null,
   payload: { upload_id: string; title: string; scratchpad?: string; marks?: string[] }

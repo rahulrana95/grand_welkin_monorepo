@@ -217,22 +217,24 @@ export function AuthScreen({ palette }: Props) {
                 />
               )}
 
-              <Pressable
-                onPress={() => Linking.openURL(WEB_URL)}
-                style={{
-                  height: 48,
-                  borderRadius: 14,
-                  backgroundColor: palette.bg,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
-                  Continue with Google
-                </Text>
-              </Pressable>
+              {Platform.OS !== 'ios' && (
+                <Pressable
+                  onPress={() => Linking.openURL(WEB_URL)}
+                  style={{
+                    height: 48,
+                    borderRadius: 14,
+                    backgroundColor: palette.bg,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '600' }}>
+                    Continue with Google
+                  </Text>
+                </Pressable>
+              )}
 
               {/* Minimal Divider */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 2 }}>
@@ -364,22 +366,24 @@ export function AuthScreen({ palette }: Props) {
                 )}
               </Pressable>
 
-              <Pressable
-                onPress={handleEmulatorVerifiedContinue}
-                style={{
-                  height: 44,
-                  borderRadius: 14,
-                  backgroundColor: palette.bg,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
-                  Continue in Emulator ({email.trim()})
-                </Text>
-              </Pressable>
+              {__DEV__ && (
+                <Pressable
+                  onPress={handleEmulatorVerifiedContinue}
+                  style={{
+                    height: 44,
+                    borderRadius: 14,
+                    backgroundColor: palette.bg,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: palette.ink, fontSize: 13, fontWeight: '600' }}>
+                    Continue in Emulator ({email.trim()})
+                  </Text>
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={() => {

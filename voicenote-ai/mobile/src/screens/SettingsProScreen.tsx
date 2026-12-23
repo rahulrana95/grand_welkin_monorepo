@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -14,11 +15,13 @@ import { Bell, ChevronLeft, Globe, KeyRound, LogOut, Shield } from 'lucide-react
 import { LOCALES, type LocaleMeta, type Palette } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import {
+  WEB_URL,
   createDodoCheckoutRemote,
   createMcpTokenRemote,
   deleteAccountRemote,
   exportGdprDataRemote,
 } from '../services/api';
+import { purchaseProPackage, restoreProPurchases } from '../services/iap';
 
 interface Props {
   palette: Palette;
@@ -27,6 +30,7 @@ interface Props {
 
 /**
  * Exact 6.1 PPP Localized Paywall & 6.2 Privacy, GDPR & Native Widgets from approved design mocks.
+ * Uses Apple In-App Purchase (RevenueCat) on iOS (Guideline 3.1.1) and Dodo Payments on Web/Android.
  */
 export function SettingsProScreen({ palette, locale }: Props) {
   const {
@@ -53,8 +57,23 @@ export function SettingsProScreen({ palette, locale }: Props) {
   const [onDevice, setOnDevice] = useState(false);
   const [busyCheckout, setBusyCheckout] = useState(false);
 
-  async function handleDodoCheckout() {
+  async function handleUpgrade() {
     setBusyCheckout(true);
+
+    // Apple App Store Guideline 3.1.1: iOS digital subscriptions MUST use Apple IAP (RevenueCat)
+    if (Platform.OS === 'ios') {
+      const outcome = await purchaseProPackage(billingCycle, session?.email);
+      setBusyCheckout(false);
+      if (outcome.isPro) {
+        setPlan('pro');
+        showToast('VoiceNote Pro activated via Apple App Store!', 'ok');
+      } else {
+        showToast(outcome.error || 'Apple IAP unavailable in this build.', 'warn');
+      }
+      return;
+    }
+
+    // Web & Android: Dodo Payments Merchant of Record checkout
     const res = await createDodoCheckoutRemote(session?.token || null, {
       plan: billingCycle,
       region: locale.region,
@@ -66,22 +85,36 @@ export function SettingsProScreen({ palette, locale }: Props) {
       return;
     }
 
-    Alert.alert(
-      'Dodo Payments Checkout',
-      res.error
-        ? `API: ${res.error}\n\nAdd DODO_PAYMENTS_API_KEY on Cloud Run for live checkout, or preview Pro locally.`
-        : 'Preview Pro Plan (1,200 min/mo) locally?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Preview Pro',
-          onPress: () => {
-            setPlan('pro');
-            showToast('Pro Plan active locally', 'ok');
+    if (__DEV__) {
+      Alert.alert(
+        'Dodo Payments Checkout',
+        res.error
+          ? `API: ${res.error}\n\nSet DODO_PAYMENTS_API_KEY on Cloud Run for live checkout, or preview Pro locally.`
+          : 'Preview Pro Plan (1,200 min/mo) locally?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Preview Pro',
+            onPress: () => {
+              setPlan('pro');
+              showToast('Pro Plan active locally', 'ok');
+            },
           },
-        },
-      ]
-    );
+        ]
+      );
+    } else {
+      showToast(res.error || 'Checkout temporarily unavailable. Try again shortly.', 'err');
+    }
+  }
+
+  async function handleRestorePurchases() {
+    const outcome = await restoreProPurchases(session?.email);
+    if (outcome.isPro) {
+      setPlan('pro');
+      showToast('Pro subscription restored!', 'ok');
+    } else {
+      showToast(outcome.error || 'No active subscription found to restore.', 'warn');
+    }
   }
 
   async function handleMcpToken() {
@@ -250,7 +283,7 @@ export function SettingsProScreen({ palette, locale }: Props) {
             <View style={{ gap: 10, paddingTop: 8 }}>
               <Pressable
                 disabled={busyCheckout}
-                onPress={handleDodoCheckout}
+                onPress={handleUpgrade}
                 style={{
                   paddingVertical: 14,
                   borderRadius: 14,
@@ -266,9 +299,26 @@ export function SettingsProScreen({ palette, locale }: Props) {
                   </Text>
                 )}
               </Pressable>
-              <Text style={{ color: palette.muted, fontSize: 11, textAlign: 'center' }}>
-                Auto-renews · Restore · Terms · Privacy
-              </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <Text style={{ color: palette.muted, fontSize: 11 }}>Auto-renews ·</Text>
+                <Pressable onPress={handleRestorePurchases}>
+                  <Text style={{ color: palette.muted, fontSize: 11, textDecorationLine: 'underline' }}>
+                    Restore
+                  </Text>
+                </Pressable>
+                <Text style={{ color: palette.muted, fontSize: 11 }}>·</Text>
+                <Pressable onPress={() => Linking.openURL(`${WEB_URL}/terms`).catch(() => {})}>
+                  <Text style={{ color: palette.muted, fontSize: 11, textDecorationLine: 'underline' }}>
+                    Terms
+                  </Text>
+                </Pressable>
+                <Text style={{ color: palette.muted, fontSize: 11 }}>·</Text>
+                <Pressable onPress={() => Linking.openURL(`${WEB_URL}/privacy`).catch(() => {})}>
+                  <Text style={{ color: palette.muted, fontSize: 11, textDecorationLine: 'underline' }}>
+                    Privacy
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         ) : (
