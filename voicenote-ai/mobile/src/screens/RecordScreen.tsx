@@ -33,9 +33,14 @@ interface Props {
 const BAR_COUNT = 16;
 
 export function RecordScreen({ palette, locale }: Props) {
-  const { session, preferredLang, addNote, openNote, showToast } = useAppStore();
+  const { session, preferredLang, addNote, openNote, setIsRecording, showToast } = useAppStore();
   const [mode, setMode] = useState<'record' | 'dictate'>('record');
   const [recording, setRecording] = useState(false);
+
+  useEffect(() => {
+    setIsRecording(recording);
+    return () => setIsRecording(false);
+  }, [recording, setIsRecording]);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [dbLevel, setDbLevel] = useState(-60);
