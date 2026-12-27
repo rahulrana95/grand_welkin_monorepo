@@ -25,7 +25,7 @@ Pick the lowest-numbered unblocked row in your lane, in strict priority order:
 | ID | Lane | Priority | Status | Title | Blocker / Notes | ETA |
 |---|---|---|---|---|---|---|
 | `INFRA-001` | Platform | P1 | In progress | Establish monorepo governance spine (`AGENTS.md`, `START-HERE.md`, `PORTFOLIO.md`, `ROADMAP.md`, failure patterns, PR template) | PR 1 of governance stack | 2026-12-27 |
-| `INFRA-002` | Platform | P1 | Todo | Build automated pre-gate harness (`check:docs`, `check:guardrails`, `check:affected`, `pregate`) with unit tests & CI workflow | Depends on `INFRA-001` | 2026-12-27 |
+| `INFRA-002` | Platform | P1 | In progress | Build automated pre-gate harness (`check:docs`, `check:guardrails`, `check:affected`, `pregate`) with unit tests & CI workflow | PR 2 of governance stack (stacked on `INFRA-001`) | 2026-12-27 |
 | `INFRA-003` | Platform | P1 | Todo | Add per-app `AGENTS.md`, `PROJECT.md`, `ARCHITECTURE.md` and multi-agent lane builder prompt | Depends on `INFRA-002` | 2026-12-27 |
 | `INFRA-004` | Platform | P2 | Blocked | Verify Bazel `MODULE.bazel` pins (`bazel mod tidy`) and wire remote cache + `bazel-diff` in `bazel.yml` | Needs Bazel + remote cache credentials (owner) | 2027-01-15 |
 | `WB-001` | WelkinBliss | P1 | Todo | Add Vitest + MSW unit/integration test suite for `apps/web` and enable it in `.github/workflows/web.yml` | Currently commented out in `web.yml` | 2027-01-05 |

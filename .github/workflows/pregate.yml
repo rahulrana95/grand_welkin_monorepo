@@ -1,0 +1,25 @@
+name: Pregate (Docs, Guardrails & Script Tests)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  pregate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate governance docs and ROADMAP
+        run: node scripts/check-docs.mjs
+      - name: Enforce Hard Rule 4 & 6 guardrails on diff
+        run: |
+          BASE="origin/${GITHUB_BASE_REF:-main}"
+          node scripts/check-guardrails.mjs --base "$BASE"
+      - name: Run pregate script unit tests
+        run: node --test scripts/pregate.test.mjs
