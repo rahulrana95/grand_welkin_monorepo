@@ -28,6 +28,7 @@ Pick the lowest-numbered unblocked row in your lane, in strict priority order:
 | `INFRA-002` | Platform | P1 | In progress | Build automated pre-gate harness (`check:docs`, `check:guardrails`, `check:affected`, `pregate`) with unit tests & CI workflow | PR 2 of governance stack (stacked on `INFRA-001`) | 2026-12-27 |
 | `INFRA-003` | Platform | P1 | In progress | Add per-app `AGENTS.md`, `PROJECT.md`, `ARCHITECTURE.md` and multi-agent lane builder prompt | PR 3 of governance stack (stacked on `INFRA-002`) | 2026-12-27 |
 | `INFRA-004` | Platform | P2 | Blocked | Verify Bazel `MODULE.bazel` pins (`bazel mod tidy`) and wire remote cache + `bazel-diff` in `bazel.yml` | Needs Bazel + remote cache credentials (owner) | 2027-01-15 |
+| `INFRA-005` | Platform | P1 | In progress | Wire VoiceNote AI eval gate (`voicenote-ai/eval/`) into `.github/workflows/voicenote-ai.yml` and `scripts/check-affected.mjs` | PR 5 (stacked on `VN-001`) | 2026-12-27 |
 | `WB-001` | WelkinBliss | P1 | Todo | Add Vitest + MSW unit/integration test suite for `apps/web` and enable it in `.github/workflows/web.yml` | Currently commented out in `web.yml` | 2027-01-05 |
 | `WB-002` | WelkinBliss | P1 | Todo | Add Vitest unit/integration tests for `apps/admin` actions, auth gating, and `revalidate-web` cache invalidation | — | 2027-01-07 |
 | `WB-003` | WelkinBliss | P2 | Blocked | Wire real Uplisting availability client (`libs/availability`) + webhook `revalidateTag` | Waiting on Uplisting partner API key (owner) | 2027-01-20 |

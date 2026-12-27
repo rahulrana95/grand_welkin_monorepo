@@ -75,10 +75,15 @@ function runLaneChecks(lane) {
           "voicenote-ai/backend/src/wave6_7.test.mjs",
           "voicenote-ai/backend/src/prod_security.test.mjs",
           "voicenote-ai/mobile/mobile.test.mjs",
+          "voicenote-ai/eval/eval_gate.test.mjs",
         ],
         REPO_ROOT,
         { ...process.env, NODE_ENV: "test" },
       );
+      runCommand("node", ["voicenote-ai/eval/run_eval_gate.mjs"], REPO_ROOT, {
+        ...process.env,
+        NODE_ENV: "test",
+      });
       return { lane, status: "passed" };
 
     case "welkinbliss-web":
