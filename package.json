@@ -12,7 +12,12 @@
     "proto:gen": "buf generate",
     "proto:lint": "buf lint",
     "proto:breaking": "buf breaking --against '.git#branch=main'",
-    "dev:web": "pnpm --filter @acme/cart-demo dev"
+    "dev:web": "pnpm --filter @acme/cart-demo dev",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:guardrails": "node scripts/check-guardrails.mjs",
+    "check:affected": "node scripts/check-affected.mjs",
+    "pregate": "node scripts/pregate.mjs",
+    "test:scripts": "node --test scripts/pregate.test.mjs"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.47.2",
