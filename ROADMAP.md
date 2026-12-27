@@ -31,6 +31,6 @@ Pick the lowest-numbered unblocked row in your lane, in strict priority order:
 | `WB-001` | WelkinBliss | P1 | Todo | Add Vitest + MSW unit/integration test suite for `apps/web` and enable it in `.github/workflows/web.yml` | Currently commented out in `web.yml` | 2027-01-05 |
 | `WB-002` | WelkinBliss | P1 | Todo | Add Vitest unit/integration tests for `apps/admin` actions, auth gating, and `revalidate-web` cache invalidation | — | 2027-01-07 |
 | `WB-003` | WelkinBliss | P2 | Blocked | Wire real Uplisting availability client (`libs/availability`) + webhook `revalidateTag` | Waiting on Uplisting partner API key (owner) | 2027-01-20 |
-| `VN-001` | VoiceNote AI | P1 | Todo | Run & automate Wave 6 AI Eval Gate (`eval/`) in CI for prompt/schema/STT/LLM changes | See `voicenote-ai/AGENTS.md` §4 | 2027-01-06 |
+| `VN-001` | VoiceNote AI | P1 | In progress | Run & automate Wave 6 AI Eval Gate (`eval/`) in CI for prompt/schema/STT/LLM changes | PR 4 (`vn-001-ai-eval-gate`); CI wiring isolated in `INFRA-005` | 2026-12-27 |
 | `VN-002` | VoiceNote AI | P1 | Todo | Complete Wave 7 release readiness: load test, 2h device recording sign-off, and App Store / Play Store submission checklist | See `voicenote-ai/docs/task-plan.md` | 2027-01-12 |
 | `GW-001` | Grand Welkin | P1 | Blocked | Complete `grandwelkin.com` go-live checklist (Vercel domain, DNS, MX/SPF/DKIM, Search Console, Bing Webmaster) | Needs registrar & Vercel access (owner) | 2027-01-10 |

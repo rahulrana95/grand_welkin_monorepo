@@ -11,6 +11,7 @@ Multi-platform AI voice notes, meetings, lectures, and capture suite across Web,
 - `admin/` — Isolated Mantine ops portal (FIDO2/WebAuthn + WORM audit + COGS guardrails)
 - `mobile/`, `ios/`, `android/` — Expo RN + Tamagui + native Swift/Kotlin audio + SQLCipher + IAP
 - `packages/design-tokens/` — Shared WCAG 2.2 AA/AAA Light & Subtle Dark tokens
+- `eval/` — Deterministic Wave 6 AI Eval Gate (grounding, schema, prompt-injection defense, and >= 98% "Not found" abstention)
 - `proto/voicenote/v1/` — Single-source-of-truth Protobuf/ConnectRPC schema
 
 ## Architecture & Rules
